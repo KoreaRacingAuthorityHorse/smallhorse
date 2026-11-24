@@ -45,8 +45,11 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .requestMatchers("/api/health", "/oauth2/**", "/login/oauth2/**").permitAll()
+                // 오류 응답(404·400 등)은 /error 로 다시 디스패치되므로 열어 두어야 401 로 바뀌지 않는다
+                .requestMatchers("/error").permitAll()
                 .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
-                // TODO: 경주 데이터 조회 API 공개 범위 결정 후 permitAll 추가
+                // 경주 데이터 조회(공공데이터)는 로그인 없이 볼 수 있다. 공개 범위를 바꾸려면 여기를 수정.
+                .requestMatchers(HttpMethod.GET, "/api/races", "/api/races/**").permitAll()
                 .anyRequest().authenticated())
             .oauth2Login(o -> o.successHandler(successHandler))
             .oauth2ResourceServer(rs -> rs
