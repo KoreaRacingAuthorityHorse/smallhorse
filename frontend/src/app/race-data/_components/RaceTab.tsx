@@ -156,6 +156,8 @@ function OddsSection({ detail }: { detail: RaceDetail }) {
   const [picked, setPicked] = useState<Pool>(pools[0]);
   const pool = pools.includes(picked) ? picked : pools[0];
   const odds = useApi<OddsRow[]>(racesApi.odds(detail.raceId, pool));
+  const minOdds = Math.min(...(odds.data?.map((r) => Number(r.odds)).filter((n) => n > 0) ?? [1]));
+  const names = useMemo(() => new Map(detail.entries.map((e) => [e.chulNo, e.horseName])), [detail.entries]);
   return (
     <>
       <div className="rd-row">
@@ -171,6 +173,7 @@ function OddsSection({ detail }: { detail: RaceDetail }) {
         <div className="rd-combos">
           {odds.data?.map((r) => (
             <div className="rd-combo" key={r.combination}>
+              <i className="bar" aria-hidden="true" style={{ width: `${Math.max(4, Math.round((minOdds / Number(r.odds)) * 100))}%` }} />
               <div className="balls">
                 {r.combination.split("-").map((n, i) => (
                   <span key={n} className="balls-item">
@@ -179,6 +182,7 @@ function OddsSection({ detail }: { detail: RaceDetail }) {
                   </span>
                 ))}
               </div>
+              <span className="names">{r.combination.split("-").map((n) => names.get(+n) ?? `${n}번`).join(isOrderedPool(pool) ? " › " : " · ")}</span>
               <b className="num">{r.odds}<small> 배</small></b>
             </div>
           ))}
@@ -200,7 +204,7 @@ function RaceView({ detail, meet, result, onResult, sub, onSub }: {
   const podium = byOrd.filter((e) => e.finishPos != null && e.finishPos <= 3).slice(0, 3);
   const subs: [SubTab, string][] = [
     ["rank", "순위"],
-    ...(detail.checkpoints.length ? [["seg", "구간별 순위"] as [SubTab, string]] : []),
+    ["seg", "구간별 순위"],
     ...(detail.oddsPools.length ? [["odds", "배당률"] as [SubTab, string]] : []),
   ];
   const curSub: SubTab = subs.some(([k]) => k === sub) ? sub : "rank";
@@ -310,7 +314,11 @@ function RaceView({ detail, meet, result, onResult, sub, onSub }: {
           </div>
         )}
 
-        {showResult && curSub === "seg" && <SegSection key={detail.raceId} detail={detail} meet={meet} />}
+        {showResult && curSub === "seg" && (
+          detail.checkpoints.length > 0
+            ? <SegSection key={detail.raceId} detail={detail} meet={meet} />
+            : <p className="rd-state">현재 제공되지 않는 데이터입니다.</p>
+        )}
         {showResult && curSub === "odds" && <OddsSection key={detail.raceId} detail={detail} />}
       </div>
 

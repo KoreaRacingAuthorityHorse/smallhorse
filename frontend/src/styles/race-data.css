@@ -209,6 +209,9 @@
   .rd-combo { display: flex; align-items: center; justify-content: space-between; background: var(--rd-card); border: 1px solid var(--line); border-radius: var(--rd-r); padding: 12px 14px; }
   .rd-combo .balls, .rd-combo .balls-item { display: flex; align-items: center; gap: 4px; color: var(--rd-faint); font-size: 12px; }
   .rd-combo .ball { width: 28px; height: 28px; border-radius: 50%; background: var(--rd-chip); display: grid; place-items: center; font-weight: 800; font-size: 13px; color: var(--ink); }
+  .rd-combo { position: relative; overflow: hidden; }
+  .rd-combo .bar { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--rd-accent, currentColor); opacity: .35; }
+  .rd-combo .names { flex: 1; min-width: 0; margin: 0 10px; font-size: 13px; color: var(--rd-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .rd-combo b { font-size: 17px; }
   .rd-combo small { color: var(--rd-faint); font-weight: 500; font-size: 12px; }
 
