@@ -62,9 +62,10 @@ async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T> {
  * GET 한 번을 부르고 결과를 세션 동안 기억한다. url 이 null 이면 아무것도 하지 않는다.
  * 같은 url 을 다시 쓰면 네트워크 없이 바로 돌려준다.
  */
-export function useApi<T>(url: string | null) {
+export function useApi<T>(url: string | null, keepPrevious = false) {
   const [state, setState] = useState<{ url: string | null; data?: T; error?: Error }>({ url: null });
   const [attempt, setAttempt] = useState(0);
+  const [last, setLast] = useState<T>();
 
   useEffect(() => {
     if (!url || cache.has(url)) return;
@@ -78,11 +79,16 @@ export function useApi<T>(url: string | null) {
 
   const cached = url ? (cache.get(url) as T | undefined) : undefined;
   const settled = state.url === url;
-  const data = cached ?? (settled ? state.data : undefined);
-  const error = !data && settled ? state.error : undefined;
+  const fresh = cached ?? (settled ? state.data : undefined);
+  // 새 데이터가 오기 전까지 이전 데이터를 그대로 보여줘 화면이 비었다 채워지며 깜빡이지 않게 한다
+  if (keepPrevious && fresh && fresh !== last) setLast(fresh);
+  const data = fresh ?? (keepPrevious && url ? last : undefined);
+  const error = !fresh && settled ? state.error : undefined;
   return {
     data,
     error,
+    /** 이전 데이터를 보여주는 중 (새 데이터를 불러오는 동안) */
+    stale: !fresh && data !== undefined && !error,
     loading: url !== null && !data && !error,
     retry: () => { setState({ url: null }); setAttempt((a) => a + 1); },
   };

@@ -172,7 +172,7 @@ function OddsSection({ detail }: { detail: RaceDetail }) {
       ) : (
         <div className="rd-combos">
           {odds.data?.map((r) => (
-            <div className="rd-combo" key={r.combination}>
+            <div className="rd-combo" key={r.combination} title={r.combination.split("-").map((n) => names.get(+n) ?? `${n}번`).join(isOrderedPool(pool) ? " › " : " · ")}>
               <i className="bar" aria-hidden="true" style={{ width: `${Math.max(4, Math.round((minOdds / Number(r.odds)) * 100))}%` }} />
               <div className="balls">
                 {r.combination.split("-").map((n, i) => (
@@ -182,7 +182,7 @@ function OddsSection({ detail }: { detail: RaceDetail }) {
                   </span>
                 ))}
               </div>
-              <span className="names">{r.combination.split("-").map((n) => names.get(+n) ?? `${n}번`).join(isOrderedPool(pool) ? " › " : " · ")}</span>
+              {!r.combination.includes("-") && <span className="names">{names.get(+r.combination) ?? ""}</span>}
               <b className="num">{r.odds}<small> 배</small></b>
             </div>
           ))}
@@ -209,6 +209,10 @@ function RaceView({ detail, meet, result, onResult, sub, onSub }: {
   ];
   const curSub: SubTab = subs.some(([k]) => k === sub) ? sub : "rank";
   const rows = showResult ? byOrd : entries;
+  // 모든 말이 같은 값이거나 값이 없는 칸은 비교할 정보가 없으니 숨긴다
+  const showBody = entries.some((e) => e.bodyWeightKg != null);
+  const showKg = new Set(entries.map((e) => e.carriedKg)).size > 1;
+  const showRating = entries.some((e) => e.rating);
 
   return (
     <div className="rd-layout">
@@ -252,20 +256,49 @@ function RaceView({ detail, meet, result, onResult, sub, onSub }: {
 
         {(!showResult || curSub === "rank") && (
           <div className={`rd-list ${showResult ? "rk3" : "ent"}`}>
-            <div className="rd-rhead" aria-hidden="true">
-              {showResult ? (
-                <><span>착순</span><span>마번</span><span>마명</span></>
-              ) : (
-                <><span>마번</span><span>마명</span><span className="jk">기수</span><span className="tr">조교사</span><span className="rt">레이팅</span></>
-              )}
-              <span />
-            </div>
+            {showResult && (
+              <div className="rd-rhead" aria-hidden="true">
+                <span>착순</span><span>마번</span><span>마명</span><span />
+              </div>
+            )}
+            {!showResult && (
+              <div className="rd-ehead" aria-hidden="true">
+                <span className="g">번호</span><span className="w">마명 · 기수 · 조교사</span>
+                {showBody && <span className="c bw">마체중</span>}
+                {showKg && <span className="c kg">부담중량</span>}
+                {showRating && <span className="c rt">레이팅</span>}
+              </div>
+            )}
             {rows.map((e) => {
               const out = e.status !== "FINISHED" && e.status !== "ENTERED";
+              if (!showResult) {
+                const d = e.bodyWeightDelta;
+                return (
+                  <div key={e.chulNo} className={`rd-erow${out ? " out" : ""}`}>
+                    <span className="gate num" title="출주번호">{e.chulNo}</span>
+                    <span className="who">
+                      <b>{e.horseName}{out && <span className="tagx">{e.statusName}</span>}</b>
+                      <small>
+                        <span>{e.jockey ?? "-"}</span><i aria-hidden="true" /><span>{e.trainer ?? "-"}</span>
+                        {e.sex && <><i aria-hidden="true" /><span className="dim">{e.sex}{e.age != null && ` ${e.age}세`}</span></>}
+                        {e.equipment && <><i aria-hidden="true" /><span className="dim">{e.equipment}</span></>}
+                      </small>
+                    </span>
+                    {showBody && (
+                      <span className="c bw num">
+                        {e.bodyWeightKg ?? "-"}
+                        {d != null && d !== 0 && <small className={d > 0 ? "pos" : "neg"}>{d > 0 ? `+${d}` : d}</small>}
+                      </span>
+                    )}
+                    {showKg && <span className="c kg num">{e.carriedKg != null ? `${e.carriedKg}kg` : "-"}</span>}
+                    {showRating && <span className="c rt num">{e.rating || "-"}</span>}
+                  </div>
+                );
+              }
               return (
                 <details
                   key={e.chulNo}
-                  className={`rd-horse${showResult && e.finishPos != null && e.finishPos <= 3 ? ` t${e.finishPos}` : ""}${out ? " out" : ""}`}
+                  className={`rd-horse${e.finishPos != null && e.finishPos <= 3 ? ` t${e.finishPos}` : ""}${out ? " out" : ""}`}
                   open={openHorse === e.chulNo}
                   onToggle={(ev) => {
                     const isOpen = (ev.currentTarget as HTMLDetailsElement).open;
@@ -273,40 +306,19 @@ function RaceView({ detail, meet, result, onResult, sub, onSub }: {
                     else if (openHorse === e.chulNo) setOpenHorse(null);
                   }}
                 >
-                  {showResult ? (
-                    <summary className="rs">
-                      <b className="rk num">{e.finishPos ?? "-"}</b>
-                      <span className="gate num" title="출주번호">{e.chulNo}</span>
-                      <span className="nm">{e.horseName}{e.finishPos === 1 && <span className="tagr">우승</span>}{out && <span className="tagx">{e.statusName}</span>}</span>
-                      <Chevron />
-                    </summary>
-                  ) : (
-                    <summary className="rs">
-                      <span className="gate num" title="출주번호">{e.chulNo}</span>
-                      <span className="nm">{e.horseName}{out && <span className="tagx">{e.statusName}</span>}</span>
-                      <span className="jk">{e.jockey ?? "-"}</span>
-                      <span className="tr">{e.trainer ?? "-"}</span>
-                      <span className={`rt num${e.rating ? "" : " no"}`}>{e.rating || "미산정"}</span>
-                      <Chevron />
-                    </summary>
-                  )}
+                  <summary className="rs">
+                    <b className="rk num">{e.finishPos ?? "-"}</b>
+                    <span className="gate num" title="출주번호">{e.chulNo}</span>
+                    <span className="nm">{e.horseName}{e.finishPos === 1 && <span className="tagr">우승</span>}{out && <span className="tagx">{e.statusName}</span>}</span>
+                    <Chevron />
+                  </summary>
                   <dl className="rd-more">
                     <div><dt>성별 · 나이</dt><dd>{e.sex ?? "-"}{e.age != null && ` ${e.age}세`}</dd></div>
                     <div><dt>부담중량</dt><dd>{e.carriedKg != null ? `${e.carriedKg}kg` : "-"}</dd></div>
-                    <div><dt>마주</dt><dd>{e.owner ?? "-"}</dd></div>
-                    <div><dt>산지</dt><dd>{e.birthCountry ?? "-"}</dd></div>
-                    <div><dt>장구</dt><dd>{e.equipment ?? "없음"}</dd></div>
-                    <div><dt>마번</dt><dd className="num">{e.horseNo}</dd></div>
-                    {showResult ? (
-                      <>
-                        <div><dt>기수</dt><dd>{e.jockey ?? "-"}</dd></div>
-                        <div><dt>기록</dt><dd className="num">{e.finishTime ?? "-"}</dd></div>
-                        <div><dt>도착차</dt><dd>{e.finishPos === 1 ? "-" : marginText(e.margin)}</dd></div>
-                        <div><dt>단승 · 연승</dt><dd className="num">{e.winOdds != null ? `${e.winOdds}배` : "-"} · {e.placeOdds != null ? `${e.placeOdds}배` : "-"}</dd></div>
-                      </>
-                    ) : (
-                      <div><dt>레이팅</dt><dd>{e.rating || "미산정"}</dd></div>
-                    )}
+                    <div><dt>기수</dt><dd>{e.jockey ?? "-"}</dd></div>
+                    <div><dt>기록</dt><dd className="num">{e.finishTime ?? "-"}</dd></div>
+                    <div><dt>도착차</dt><dd>{e.finishPos === 1 ? "-" : marginText(e.margin)}</dd></div>
+                    <div><dt>단승 · 연승</dt><dd className="num">{e.winOdds != null ? `${e.winOdds}배` : "-"} · {e.placeOdds != null ? `${e.placeOdds}배` : "-"}</dd></div>
                   </dl>
                 </details>
               );
@@ -373,10 +385,10 @@ export default function RaceTab() {
   const dates = datesApi.data?.dates;
   const days = useMemo(() => new Set<string>(dates), [dates]);
   const date = dates?.length ? (nearDate(dates, pref ?? "9999-12-31") ?? null) : null;
-  const listApi = useApi<RaceSummary[]>(date ? racesApi.list(meet, date) : null);
+  const listApi = useApi<RaceSummary[]>(date ? racesApi.list(meet, date) : null, true);
   const races = listApi.data;
   const current = races?.find((r) => r.raceNo === no) ?? races?.[0];
-  const detailApi = useApi<RaceDetail>(current ? racesApi.detail(current.raceId) : null);
+  const detailApi = useApi<RaceDetail>(current ? racesApi.detail(current.raceId) : null, true);
   const detail = detailApi.data;
 
   useEffect(() => {
@@ -450,7 +462,9 @@ export default function RaceTab() {
       {races && races.length === 0 && <p className="rd-state">이 날은 열린 경주가 없어요.</p>}
 
       {detail && (
+        <div className={detailApi.stale || listApi.stale ? "rd-stale" : undefined}>
         <RaceView key={detail.raceId} detail={detail} meet={meet} result={result} onResult={setResult} sub={sub} onSub={setSub} />
+        </div>
       )}
     </section>
   );
