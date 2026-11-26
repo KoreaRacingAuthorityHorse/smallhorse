@@ -40,6 +40,10 @@ public class AuthCookies {
         add(response, base(SIGNUP, jwtService.issueSignup(claims), SIGNUP_PATH).maxAge(jwtService.getSignupExpiration()));
     }
 
+    public void clearLogin(HttpServletResponse response) {
+        add(response, base(LOGIN, "", "/").maxAge(Duration.ZERO));
+    }
+
     public void clearSignup(HttpServletResponse response) {
         add(response, base(SIGNUP, "", SIGNUP_PATH).maxAge(Duration.ZERO));
     }

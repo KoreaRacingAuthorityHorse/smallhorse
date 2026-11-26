@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { LogOut } from "lucide-react";
 import { useWallet } from "@/lib/demo-wallet";
 import styles from "./AppHeader.module.css";
 
@@ -13,9 +15,25 @@ type Section = "race-data" | "races" | "bet-upcoming" | "bet-past" | "guide" | "
 export default function AppHeader({ active }: { active?: Section }) {
   const [open, setOpen] = useState(false);
   const wallet = useWallet();
+  const router = useRouter();
+  const [loggingOut, setLoggingOut] = useState(false);
   const navRef = useRef<HTMLElement>(null);
   const cls = (key: Section) => (active === key ? "active" : undefined);
   const betActive = active === "bet-upcoming" || active === "bet-past";
+
+  // 서버가 로그인·가입용 쿠키를 지운다. 요청이 실패해도 화면은 로그인으로 보낸다.
+  const logout = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+      sessionStorage.removeItem("trackon-demo-login");
+    } catch {
+      // 네트워크 오류·저장소 접근 제한은 무시하고 로그인 화면으로 이동한다
+    }
+    router.replace("/login");
+    setLoggingOut(false);
+  };
 
   const closeAll = () => {
     setOpen(false);
@@ -94,6 +112,9 @@ export default function AppHeader({ active }: { active?: Section }) {
               <span className={styles.coin}>P</span>
               {wallet ? wallet.balance.toLocaleString("ko-KR") : "-"} P
             </span>
+            <button type="button" className={styles.logout} onClick={logout} disabled={loggingOut} aria-label="로그아웃" title="로그아웃">
+              <LogOut size={18} strokeWidth={2.2} aria-hidden="true" />
+            </button>
           </div>
           <button
             className={styles.mobileToggle}

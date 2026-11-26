@@ -63,7 +63,7 @@
   transition: color .2s;
 }
 .navLink:hover, .navLink.activeLink { color: var(--wine); }
-.tools { display: flex; align-items: center; margin-left: auto; }
+.tools { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .points {
   display: inline-flex;
   align-items: center;
@@ -75,6 +75,21 @@
   font-weight: 900;
   white-space: nowrap;
 }
+.logout {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+  transition: color .2s, border-color .2s, background .2s;
+}
+.logout:hover { color: var(--wine); border-color: #bd8c98; background: #faf0f1; }
+.logout:focus-visible { outline: 3px solid #b58678; outline-offset: 2px; }
+.logout:disabled { opacity: .5; cursor: default; }
 .coin {
   display: grid;
   width: 21px;
@@ -179,5 +194,6 @@
   .brandMain { font-size: 22px; }
   .brand small { font-size: 6px; letter-spacing: .18em; }
   .points { gap: 6px; padding: 7px; font-size: 11px; }
+  .logout { width: 34px; height: 34px; }
   .coin { width: 17px; height: 17px; font-size: 11px; }
 }

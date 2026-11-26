@@ -58,6 +58,8 @@ public class SecurityConfig {
                 // 가입 전(로그인 JWT 없음)에 쓰는 API. signup-info·signup 은 컨트롤러가 가입용 임시 쿠키를 직접 검증한다.
                 .requestMatchers(HttpMethod.GET, "/api/users/signup-info", "/api/users/nickname-check").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/users/signup").permitAll()
+                // 로그아웃은 토큰이 만료됐어도 쿠키를 지울 수 있어야 한다
+                .requestMatchers(HttpMethod.POST, "/api/auth/logout").permitAll()
                 .anyRequest().authenticated())
             .oauth2Login(o -> o.successHandler(successHandler))
             .oauth2ResourceServer(rs -> rs
