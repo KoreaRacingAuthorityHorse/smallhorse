@@ -1,0 +1,54 @@
+/* 최초 로그인 후 추가 정보 입력(/signup). 로그인 화면(.auth-*)과 같은 2단 구성·색·서체를 그대로 쓴다. */
+/* 한국어는 글자 단위가 아니라 어절 단위로 줄바꿈하고, 마지막 줄에 한두 글자만 남지 않게 균형을 맞춘다 */
+[data-page="signup"] { word-break: keep-all; overflow-wrap: break-word; }
+[data-page="signup"] :is(h1, h2, p, .su-hint, .su-error, .su-chk, .su-terms .body) { word-break: keep-all; text-wrap: pretty; }
+[data-page="signup"] :is(h1, h2) { text-wrap: balance; }
+
+.su-card { width: min(460px, 100%); }
+.su-card h2 { font: 700 clamp(26px, 2.3vw, 32px)/1.42 var(--serif); letter-spacing: -.065em; margin: 17px 0 12px; }
+.su-card > p { font-size: 12px; line-height: 2; color: var(--muted); }
+
+.su-profile { display: flex; align-items: center; gap: 14px; margin-top: 26px; padding: 14px 16px; background: #f9f3eb; border: 1px solid #e5d8cf; }
+.su-profile .av { flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--wine); color: #fff; display: grid; place-items: center; font: 700 18px var(--serif); overflow: hidden; }
+.su-profile .av img { width: 100%; height: 100%; object-fit: cover; }
+.su-profile b { display: block; font-size: 13px; color: var(--ink); }
+.su-profile span { display: block; margin-top: 2px; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
+
+.su-form { margin-top: 26px; display: grid; gap: 22px; }
+.su-field label { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 800; color: var(--ink); margin-bottom: 9px; }
+.su-req { color: var(--wine); font-size: 11px; }
+.su-row { display: flex; gap: 8px; }
+.su-input { flex: 1; min-width: 0; height: 50px; padding: 0 14px; border: 1px solid #d7cfc7; background: #fff; color: var(--ink); font-size: 14px; border-radius: 3px; }
+.su-input:hover { border-color: #bfae9f; }
+.su-input:focus { outline: none; border-color: var(--wine); box-shadow: 0 0 0 3px #71192b1f; }
+.su-input[aria-invalid="true"] { border-color: #b4532f; }
+.su-row .btn { min-height: 50px; flex: none; }
+.su-hint { margin-top: 8px; font-size: 11px; line-height: 1.7; color: #9b8e84; }
+.su-hint.ok { color: #3f7a4d; }
+.su-hint.err { color: #b4532f; }
+
+.su-terms { border: 1px solid var(--line); background: #fff; }
+.su-terms .all { padding: 15px 16px; border-bottom: 1px solid var(--line); background: #fdfbf7; }
+.su-terms .item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 16px; }
+.su-terms .item + .item { border-top: 1px solid #f0e8de; }
+.su-chk { display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 700; color: var(--ink); cursor: pointer; }
+.su-chk input { appearance: none; flex: none; width: 20px; height: 20px; margin: 0; border: 1.5px solid #cbbfb3; border-radius: 3px; background: #fff; display: grid; place-content: center; cursor: pointer; transition: background .15s, border-color .15s; }
+.su-chk input::after { content: ""; width: 9px; height: 5px; border-left: 2px solid #fff; border-bottom: 2px solid #fff; transform: rotate(-45deg) translate(1px, -1px); opacity: 0; }
+.su-chk input:checked { background: var(--wine); border-color: var(--wine); }
+.su-chk input:checked::after { opacity: 1; }
+.su-chk input:focus-visible { outline: 3px solid #b58678; outline-offset: 2px; }
+.su-chk .tag { font-size: 11px; font-weight: 800; color: var(--wine); }
+.su-chk .tag.opt { color: #9b8e84; }
+.su-terms .item { flex-wrap: wrap; }
+.su-terms .toggle { border: 0; background: none; padding: 4px 0; font-size: 11px; font-weight: 700; color: #9b8e84; text-decoration: underline; text-underline-offset: 3px; }
+.su-terms .toggle:hover { color: var(--wine); }
+.su-terms .body { flex-basis: 100%; padding: 12px 14px; background: #f9f3eb; font-size: 11px; line-height: 1.85; color: var(--muted); }
+
+.su-error { padding: 13px 15px; background: #fff1e9; border: 1px solid #f0c9bc; color: #94513e; font-size: 12px; line-height: 1.8; }
+.su-submit { margin-top: 4px; min-height: 54px; font-size: 13px; }
+.su-card .back-link { margin-top: 20px; background: none; border: 0; padding: 0; cursor: pointer; }
+.su-wait { min-height: 40vh; display: grid; place-items: center; color: var(--muted); font-size: 13px; }
+
+@media (max-width: 800px) {
+  .su-card h2 { font-size: 26px; }
+}
