@@ -11,7 +11,12 @@ import jakarta.servlet.http.Cookie;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.convert.converter.Converter;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.AbstractAuthenticationToken;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -50,12 +55,26 @@ public class SecurityConfig {
                 .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
                 // 경주 데이터 조회(공공데이터)는 로그인 없이 볼 수 있다. 공개 범위를 바꾸려면 여기를 수정.
                 .requestMatchers(HttpMethod.GET, "/api/races", "/api/races/**").permitAll()
+                // 가입 전(로그인 JWT 없음)에 쓰는 API. signup-info·signup 은 컨트롤러가 가입용 임시 쿠키를 직접 검증한다.
+                .requestMatchers(HttpMethod.GET, "/api/users/signup-info", "/api/users/nickname-check").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/users/signup").permitAll()
                 .anyRequest().authenticated())
             .oauth2Login(o -> o.successHandler(successHandler))
             .oauth2ResourceServer(rs -> rs
                 .bearerTokenResolver(bearerTokenResolver)
-                .jwt(Customizer.withDefaults()));
+                .jwt(jwt -> jwt.jwtAuthenticationConverter(loginOnlyConverter())));
         return http.build();
+    }
+
+    /** 가입용 임시 토큰(purpose=signup)은 로그인 인증으로 받아주지 않는다. */
+    private static Converter<Jwt, AbstractAuthenticationToken> loginOnlyConverter() {
+        JwtAuthenticationConverter delegate = new JwtAuthenticationConverter();
+        return jwt -> {
+            if (JwtService.PURPOSE_SIGNUP.equals(jwt.getClaimAsString(JwtService.PURPOSE_CLAIM))) {
+                throw new InvalidBearerTokenException("가입용 토큰으로는 로그인 API 를 사용할 수 없습니다.");
+            }
+            return delegate.convert(jwt);
+        };
     }
 
     /** Authorization 헤더 우선, 없으면 access_token 쿠키에서 JWT를 읽는다. */

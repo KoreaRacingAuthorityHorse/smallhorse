@@ -1,5 +1,6 @@
 package com.trackon.smallhorse.user;
 
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 import org.springframework.dao.DataIntegrityViolationException;
@@ -7,6 +8,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+
+import com.trackon.smallhorse.auth.JwtService.SignupClaims;
 
 @Service
 public class UserService {
@@ -22,13 +25,18 @@ public class UserService {
         this.users = users;
     }
 
-    /** 소셜 로그인 성공 시 회원을 조회하고, 없으면 새로 만든다(가입 완료 전 상태). 로그인 시각과 프로필도 갱신한다. */
+    /**
+     * 이미 가입을 마친 회원이면 프로필·로그인 시각을 갱신해 돌려준다. 신규이거나 가입을 마치지 않은 행이면 비어 있다.
+     * 신규 회원은 여기서 저장하지 않는다(동의 전에 개인정보를 저장하지 않기 위해).
+     */
     @Transactional
-    public User loginOrRegister(Provider provider, String providerId, String email, String name, String profileImageUrl) {
-        User user = users.findByProviderAndProviderId(provider, providerId)
-                .orElseGet(() -> new User(provider, providerId, email, name, profileImageUrl));
-        user.updateFromSocial(email, name, profileImageUrl);
-        return users.save(user);
+    public Optional<User> loginIfMember(Provider provider, String providerId, String email, String name, String profileImageUrl) {
+        return users.findByProviderAndProviderId(provider, providerId)
+                .filter(User::isSignupCompleted)
+                .map(user -> {
+                    user.updateFromSocial(email, name, profileImageUrl);
+                    return user;
+                });
     }
 
     @Transactional(readOnly = true)
@@ -50,26 +58,30 @@ public class UserService {
         return new NicknameCheck(true, "사용할 수 있는 닉네임입니다.");
     }
 
-    /** 최초 로그인 후 추가 정보(닉네임 + 필수 약관 동의)를 저장해 가입을 완료한다. */
+    /** 닉네임과 필수 약관 동의를 받아 회원을 만든다. 이 시점에 처음으로 users 에 저장된다. */
     @Transactional
-    public User completeSignup(long userId, String nickname, boolean agreeTerms, boolean agreePrivacy) {
+    public User signup(SignupClaims social, String nickname, boolean agreeTerms, boolean agreePrivacy) {
         if (!agreeTerms || !agreePrivacy) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "필수 약관에 모두 동의해 주세요.");
-        }
-        User user = get(userId);
-        if (user.isSignupCompleted()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 가입이 완료된 계정입니다.");
         }
         String value = nickname == null ? "" : nickname.trim();
         NicknameCheck check = checkNickname(value);
         if (!check.available()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, check.message());
         }
+        // 예전 방식으로 가입 전에 만들어진 미완료 행이 있으면 이어서 완료 처리한다.
+        User user = users.findByProviderAndProviderId(social.provider(), social.providerId())
+                .orElseGet(() -> new User(social.provider(), social.providerId(), social.email(),
+                        social.name(), social.profileImageUrl()));
+        if (user.isSignupCompleted()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 가입된 계정입니다. 로그인해 주세요.");
+        }
+        user.updateFromSocial(social.email(), social.name(), social.profileImageUrl());
         user.completeSignup(value);
         try {
-            return users.saveAndFlush(user); // 동시에 같은 닉네임을 저장하면 유니크 제약으로 걸러낸다
+            return users.saveAndFlush(user); // 동시에 같은 닉네임·계정으로 가입하면 유니크 제약으로 걸러낸다
         } catch (DataIntegrityViolationException e) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 사용 중인 닉네임입니다.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 사용 중인 닉네임이거나 가입된 계정입니다.");
         }
     }
 

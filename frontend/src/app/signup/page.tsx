@@ -6,15 +6,14 @@ import AppHeader from "@/components/AppHeader";
 import SiteFooter from "@/components/SiteFooter";
 
 // 구글로 처음 로그인한 회원이 닉네임과 필수 약관 동의를 마치는 화면.
-// 백엔드: GET /api/users/me, GET /api/users/nickname-check, POST /api/users/me/signup (next.config.ts rewrites 로 전달)
+// 백엔드: GET /api/users/signup-info, GET /api/users/nickname-check, POST /api/users/signup (next.config.ts rewrites 로 전달)
+// 구글 인증 직후에는 아직 회원이 아니라서 DB 에 행이 없다. 백엔드가 내려준 가입용 임시 쿠키로 정보를 읽고,
+// 이 화면에서 제출할 때 비로소 회원이 만들어지며 곧바로 로그인된다.
 
 interface Me {
-  id: number;
   email: string;
   name: string | null;
-  nickname: string | null;
   profileImageUrl: string | null;
-  signupCompleted: boolean;
 }
 
 type Check = { state: "idle" | "checking" | "ok" | "bad"; message: string };
@@ -72,12 +71,11 @@ export default function SignupPage() {
 
   useEffect(() => {
     const ac = new AbortController();
-    fetch("/api/users/me", { signal: ac.signal, headers: { Accept: "application/json" } })
+    fetch("/api/users/signup-info", { signal: ac.signal, headers: { Accept: "application/json" } })
       .then(async (res) => {
         if (res.status === 401) return router.replace("/login");
         if (!res.ok) throw new Error(await readError(res, "회원 정보를 불러오지 못했습니다."));
         const data: Me = await res.json();
-        if (data.signupCompleted) return router.replace("/dashboard");
         setMe(data);
         // 구글 이름이 닉네임 규칙에 맞으면 기본으로 "Google 이름 그대로 사용"을 선택해 두고 중복 확인까지 한다.
         const name = data.name?.trim() ?? "";
@@ -146,7 +144,7 @@ export default function SignupPage() {
     setSubmitting(true);
     setError("");
     try {
-      const res = await fetch("/api/users/me/signup", {
+      const res = await fetch("/api/users/signup", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({ nickname: trimmed, agreeTerms: agree.terms, agreePrivacy: agree.privacy }),
