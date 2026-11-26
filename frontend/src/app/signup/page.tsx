@@ -35,6 +35,18 @@ const TERMS = [
   },
 ] as const;
 
+async function requestNicknameCheck(value: string, signal?: AbortSignal): Promise<Check | "unauthorized"> {
+  try {
+    const res = await fetch(`/api/users/nickname-check?nickname=${encodeURIComponent(value)}`, { signal });
+    if (res.status === 401) return "unauthorized";
+    if (!res.ok) throw new Error();
+    const data: { available: boolean; message: string } = await res.json();
+    return { state: data.available ? "ok" : "bad", message: data.message };
+  } catch {
+    return { state: "bad", message: "중복 확인에 실패했습니다. 잠시 후 다시 시도해 주세요." };
+  }
+}
+
 async function readError(res: Response, fallback: string): Promise<string> {
   try {
     const data = await res.json();
@@ -51,6 +63,7 @@ export default function SignupPage() {
   const [me, setMe] = useState<Me | null>(null);
   const [loadError, setLoadError] = useState("");
   const [nickname, setNickname] = useState("");
+  const [mode, setMode] = useState<"google" | "custom">("custom");
   const [check, setCheck] = useState<Check>({ state: "idle", message: NICKNAME_HINT });
   const [agree, setAgree] = useState({ terms: false, privacy: false });
   const [open, setOpen] = useState<string | null>(null);
@@ -66,6 +79,16 @@ export default function SignupPage() {
         const data: Me = await res.json();
         if (data.signupCompleted) return router.replace("/dashboard");
         setMe(data);
+        // 구글 이름이 닉네임 규칙에 맞으면 기본으로 "Google 이름 그대로 사용"을 선택해 두고 중복 확인까지 한다.
+        const name = data.name?.trim() ?? "";
+        if (!NICKNAME_RULE.test(name)) return;
+        setMode("google");
+        setNickname(name);
+        setCheck({ state: "checking", message: "확인하는 중입니다…" });
+        const result = await requestNicknameCheck(name, ac.signal);
+        if (ac.signal.aborted) return;
+        if (result === "unauthorized") router.replace("/login");
+        else setCheck(result);
       })
       .catch((e: unknown) => {
         if (ac.signal.aborted) return;
@@ -88,21 +111,31 @@ export default function SignupPage() {
     else setCheck({ state: "idle", message: "중복 확인을 눌러 사용 가능 여부를 확인해 보세요." });
   };
 
-  const checkNickname = async () => {
-    if (!formatOk) {
+  const googleName = me?.name?.trim() ?? "";
+  const googleUsable = NICKNAME_RULE.test(googleName);
+
+  // 구글 이름을 그대로 쓰거나 직접 새로 짓는 방식을 고른다. 구글 이름도 중복 확인을 거친다.
+  const chooseMode = (next: "google" | "custom") => {
+    setMode(next);
+    setError("");
+    if (next === "google") {
+      setNickname(googleName);
+      void checkNickname(googleName);
+    } else {
+      setNickname("");
+      setCheck({ state: "idle", message: NICKNAME_HINT });
+    }
+  };
+
+  const checkNickname = async (value: string = trimmed) => {
+    if (!NICKNAME_RULE.test(value)) {
       setCheck({ state: "bad", message: `닉네임은 ${NICKNAME_HINT}로 입력해 주세요.` });
       return;
     }
     setCheck({ state: "checking", message: "확인하는 중입니다…" });
-    try {
-      const res = await fetch(`/api/users/nickname-check?nickname=${encodeURIComponent(trimmed)}`);
-      if (res.status === 401) return router.replace("/login");
-      if (!res.ok) throw new Error();
-      const data: { available: boolean; message: string } = await res.json();
-      setCheck({ state: data.available ? "ok" : "bad", message: data.message });
-    } catch {
-      setCheck({ state: "bad", message: "중복 확인에 실패했습니다. 잠시 후 다시 시도해 주세요." });
-    }
+    const result = await requestNicknameCheck(value);
+    if (result === "unauthorized") router.replace("/login");
+    else setCheck(result);
   };
 
   const setAll = (checked: boolean) => setAgree({ terms: checked, privacy: checked });
@@ -199,6 +232,37 @@ export default function SignupPage() {
                     <label htmlFor="nickname">
                       닉네임 <span className="su-req">필수</span>
                     </label>
+                    <div className="su-choice" role="radiogroup" aria-label="닉네임 설정 방식">
+                      <label className={`opt ${mode === "google" ? "on" : ""} ${googleUsable ? "" : "off"}`}>
+                        <input
+                          type="radio"
+                          name="nickmode"
+                          checked={mode === "google"}
+                          disabled={!googleUsable}
+                          onChange={() => chooseMode("google")}
+                        />
+                        <span>
+                          <b>Google 이름 그대로 사용</b>
+                          <small>
+                            {googleUsable
+                              ? `“${googleName}”`
+                              : "Google 이름이 닉네임 규칙에 맞지 않아 쓸 수 없어요"}
+                          </small>
+                        </span>
+                      </label>
+                      <label className={`opt ${mode === "custom" ? "on" : ""}`}>
+                        <input
+                          type="radio"
+                          name="nickmode"
+                          checked={mode === "custom"}
+                          onChange={() => chooseMode("custom")}
+                        />
+                        <span>
+                          <b>새 닉네임 만들기</b>
+                          <small>랭킹에 노출되니 실명 대신 별명을 추천해요</small>
+                        </span>
+                      </label>
+                    </div>
                     <div className="su-row">
                       <input
                         id="nickname"
@@ -206,6 +270,7 @@ export default function SignupPage() {
                         value={nickname}
                         maxLength={12}
                         autoComplete="off"
+                        readOnly={mode === "google"}
                         placeholder="예) 달리는말"
                         aria-invalid={check.state === "bad"}
                         aria-describedby="nicknameHint"
@@ -215,7 +280,7 @@ export default function SignupPage() {
                         type="button"
                         className="btn border"
                         disabled={!trimmed || check.state === "checking"}
-                        onClick={checkNickname}
+                        onClick={() => checkNickname()}
                       >
                         중복 확인
                       </button>
