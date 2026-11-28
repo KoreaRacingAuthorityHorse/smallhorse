@@ -157,6 +157,7 @@ export default function SignupPage() {
         return;
       }
       router.replace("/dashboard");
+      router.refresh(); // 가입으로 로그인 쿠키가 생겼으니 헤더의 로그인 상태를 다시 가져온다
     } catch {
       setError("서버와 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.");
     } finally {
