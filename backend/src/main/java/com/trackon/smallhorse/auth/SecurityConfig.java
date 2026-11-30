@@ -55,6 +55,8 @@ public class SecurityConfig {
                 .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
                 // 경주 데이터 조회(공공데이터)는 로그인 없이 볼 수 있다. 공개 범위를 바꾸려면 여기를 수정.
                 .requestMatchers(HttpMethod.GET, "/api/races", "/api/races/**").permitAll()
+                // 지난 경주 모의베팅: 비로그인 체험용 (포인트·구매 기록은 아직 프론트 localStorage)
+                .requestMatchers("/api/past-races/**").permitAll()
                 // 가입 전(로그인 JWT 없음)에 쓰는 API. signup-info·signup 은 컨트롤러가 가입용 임시 쿠키를 직접 검증한다.
                 .requestMatchers(HttpMethod.GET, "/api/users/signup-info", "/api/users/nickname-check").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/users/signup").permitAll()
