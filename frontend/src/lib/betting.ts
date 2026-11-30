@@ -93,7 +93,7 @@ export type GroupCombinationDraft = GroupDraft;
 /** Generates the valid combinations represented by the paper-ticket group layout. */
 export function buildGroupCombinations(type: BetType, draft: GroupDraft, entries?: readonly RaceEntry[]): Selection[][] {
   const meta = getBetTypeMeta(type);
-  const eligible = entries ? new Set(entries.filter((entry) => !entry.scratched).map((entry) => entry.horseNo)) : null;
+  const eligible = entries ? new Set(entries.filter((entry) => entry.selectable !== false && !entry.scratched).map((entry) => entry.horseNo)) : null;
 
   // Filter out scratched horses and duplicates within each group, sorting numbers ascending
   const rawGroups = draft.groups.map((group) => {
@@ -169,7 +169,7 @@ export function buildGroupCombinations(type: BetType, draft: GroupDraft, entries
 
 export function buildIndividualCombination(type: BetType, selections: readonly Selection[], entries: readonly RaceEntry[]): Selection[] | null {
   const meta = getBetTypeMeta(type);
-  const eligible = new Set(entries.filter((entry) => !entry.scratched).map((entry) => entry.horseNo));
+  const eligible = new Set(entries.filter((entry) => entry.selectable !== false && !entry.scratched).map((entry) => entry.horseNo));
   if (selections.length !== meta.requiredCount || new Set(selections.map((item) => item.horseNo)).size !== meta.requiredCount || selections.some((item) => !eligible.has(item.horseNo))) {
     return null;
   }
@@ -232,7 +232,7 @@ export function validatePurchase(race: Pick<Race, "id" | "status">, entries: rea
     if (seen.has(key) && (!lineId || !approvedDuplicateLineIds.has(lineId))) return "중복된 조합이 있습니다. 중복 추가 승인을 확인해 주세요.";
     seen.add(key);
   }
-  if (combinations.some((item) => !buildIndividualCombination(item.betType, item.selections, entries.filter((entry) => entry.raceId === race.id)))) {
+  if (combinations.some((item) => !buildIndividualCombination(item.betType, item.selections, entries.filter((entry) => entry.raceId === race.id && entry.selectable !== false && !entry.scratched)))) {
     return "출전마와 선택 순서를 확인해 주세요.";
   }
   if (combinations.some((item) => !Number.isSafeInteger(item.unitStake) || item.unitStake < MIN_STAKE || item.unitStake > MAX_STAKE || item.unitStake % MIN_STAKE !== 0)) {

@@ -6,6 +6,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { DEFAULT_BALANCE, resetWallet, setWalletTask, useWallet } from "@/lib/demo-wallet";
 import AppHeader from "@/components/AppHeader";
+import { getRaceList } from "@/lib/race-api";
 
 type Race = { id: string; date: string; day: string; venue: string; number: number; time: string; distance: string; horses: number; level: string; image: string; past?: boolean };
 type RecordItem = { day: string; name: string; kind: string; pick: string; result: string; amount: number };
@@ -27,7 +28,6 @@ const races: Race[] = [
   { id: "p2", date: "2026-10-24", day: "10.24 (토)", venue: "부경", number: 6, time: "15:20", distance: "1,200m", horses: 11, level: "국6등급", image: "race-a.jpg", past: true },
   { id: "p3", date: "2026-10-24", day: "10.24 (토)", venue: "제주", number: 3, time: "12:40", distance: "1,000m", horses: 10, level: "제주마", image: "race-b.jpg", past: true },
 ];
-const tabs = [["2026-10-30", "10.30 (금)"], ["2026-10-31", "10.31 (토)"], ["2026-11-01", "11.01 (일)"], ["2026-11-06", "11.06 (금)"]];
 const sampleRecords: RecordItem[] = [{ day: "10.25", name: "서울 05R", kind: "복승", pick: "3 - 7", result: "적중", amount: 5000 }, { day: "10.25", name: "부경 06R", kind: "단승", pick: "1", result: "미적중", amount: -1000 }, { day: "10.24", name: "제주 03R", kind: "연승", pick: "2", result: "적중", amount: 8200 }];
 
 function RaceCard({ race, onBet, onInfo }: { race: Race; onBet: () => void; onInfo: () => void }) {
@@ -36,15 +36,32 @@ function RaceCard({ race, onBet, onInfo }: { race: Race; onBet: () => void; onIn
 
 export default function DashboardPage() {
   const router = useRouter();
-  const [date, setDate] = useState("2026-10-30");
+  const [date, setDate] = useState("");
+  const [upcomingRaces, setUpcomingRaces] = useState<Race[]>([]);
+  const [raceLoadState, setRaceLoadState] = useState<"loading" | "ready" | "empty" | "error">("loading");
   const wallet = useWallet();
   const balance = wallet?.balance ?? DEFAULT_BALANCE;
   const records = wallet?.records ?? [];
   const tasks = wallet?.tasks ?? [true, true, false, false, false];
   const [toast, setToast] = useState("");
-  const [menuOpen, setMenuOpen] = useState(false);
   const [activeRace, setActiveRace] = useState<Race | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    let active = true;
+    getRaceList().then(({ races: items }) => {
+      if (!active) return;
+      const mapped = items.map((race) => ({
+        id: race.id, date: race.raceDate, day: new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "2-digit", day: "2-digit", weekday: "short" }).format(new Date(`${race.raceDate}T00:00:00+09:00`)).replace(".", ""),
+        venue: race.trackCode === "SEOUL" ? "서울" : race.trackCode === "JEJU" ? "제주" : "부산경남", number: race.raceNo,
+        time: race.startTime, distance: `${race.distance.toLocaleString()}m`, horses: race.entryCount, level: race.className,
+        image: race.image,
+      }));
+      setUpcomingRaces(mapped);
+      setDate((current) => current || mapped[0]?.date || "");
+      setRaceLoadState(mapped.length ? "ready" : "empty");
+      }).catch(() => { if (active) setRaceLoadState("error"); });
+    return () => { active = false; };
+  }, []);
   const notify = (message: string) => { setToast(message); window.setTimeout(() => setToast(""), 3500); };
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -52,7 +69,8 @@ export default function DashboardPage() {
     if (activeRace && !dialog.open) dialog.showModal();
     if (!activeRace && dialog.open) dialog.close();
   }, [activeRace]);
-  const upcoming = useMemo(() => races.filter((race) => race.date === date && !race.past), [date]);
+  const upcoming = useMemo(() => upcomingRaces.filter((race) => race.date === date), [date, upcomingRaces]);
+  const tabs = useMemo(() => [...new Set(upcomingRaces.map((race) => race.date))].map((value) => [value, new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "2-digit", day: "2-digit", weekday: "short" }).format(new Date(`${value}T00:00:00+09:00`)).replace(".", "")]), [upcomingRaces]);
   const toggleTask = (index: number) => { try { setWalletTask(index, !tasks[index]); } catch { notify("저장할 수 없습니다."); } };
   const openInfo = (race: Race) => setActiveRace(race);
   const resetDemo = () => {
@@ -65,7 +83,7 @@ export default function DashboardPage() {
     <AppHeader active="dashboard" />
     <main><section className="dash-hero"><div className="container dash-hero-inner"><div><div className="eyebrow">YOUR RACING JOURNAL　/　DEMO DASHBOARD</div><h1>안녕하세요,<br /><em>오늘의 경주를 확인해보세요.</em></h1><p>경주를 살피고, 결과를 예측하며, 가상 포인트로 기록을 쌓아보세요.<br />이 화면은 샘플 계정 데이터를 사용하는 대시보드 체험판입니다.</p></div><span className="badge gold">DEMO ACCOUNT</span></div></section>
       <div className="container dashboard"><section className="kpi-grid" aria-label="대시보드 요약">{[["보유 포인트", `${balance.toLocaleString()} P`, "체험용 초기 포인트 · 실제 적립 아님", "◎"], ["이번 주 도전", `${3 + records.length} / 5`, "샘플 예측 기록 기준", "▦"], ["예측 적중률", "42.1%", "샘플 기록 · 최근 10회 기준", "▥"], ["현재 랭킹", "124위", "샘플 랭킹 · 실제 순위 아님", "♕"]].map(([label, value, caption, icon]) => <article className="kpi" key={label}><div className="kpi-label">{label}<span className="kpi-icon">{icon}</span></div><div className={`kpi-value ${label === "보유 포인트" ? "" : "neutral"}`}>{value}</div><div className="kpi-caption">{caption}</div></article>)}</section>
-        <div className="dashboard-layout"><div className="dashboard-main"><section className="panel" id="upcoming"><div className="panel-title"><div><h2>예정된 경주</h2><p>관심 있는 경주의 정보를 보고 나만의 예측을 선택하세요.</p></div><span className="badge up">예시 일정</span></div><div className="dash-date-tabs" role="group" aria-label="날짜 선택">{tabs.map(([value, label]) => <button key={value} className={date === value ? "active" : ""} aria-pressed={date === value} onClick={() => setDate(value)}>{label}</button>)}</div><div className="race-grid">{upcoming.length ? upcoming.map((race) => <RaceCard key={race.id} race={race} onBet={() => router.push(`/betting/upcoming/${race.id}`)} onInfo={() => openInfo(race)} />) : <div className="empty-state">선택한 날짜의 샘플 경주가 없습니다.</div>}</div><p className="race-note">* 예정 경주 및 출전 정보는 연동되지 않은 샘플입니다. 결과가 실시간으로 갱신되지 않습니다.</p></section>
+        <div className="dashboard-layout"><div className="dashboard-main"><section className="panel" id="upcoming"><div className="panel-title"><div><h2>예정된 경주</h2><p>관심 있는 경주의 정보를 보고 나만의 예측을 선택하세요.</p></div><span className="badge up">DB 일정</span></div><div className="dash-date-tabs" role="group" aria-label="날짜 선택">{tabs.map(([value, label]) => <button key={value} className={date === value ? "active" : ""} aria-pressed={date === value} onClick={() => setDate(value)}>{label}</button>)}</div><div className="race-grid">{raceLoadState === "loading" ? <div className="empty-state" role="status">실제 경주 일정을 불러오는 중입니다…</div> : raceLoadState === "error" ? <div className="empty-state" role="alert">경주 일정 API에 연결하지 못했습니다. 백엔드 실행 상태와 API 주소를 확인해 주세요.</div> : raceLoadState === "empty" ? <div className="empty-state">DB에 조회 가능한 경주 일정이 없습니다. 데이터 적재 범위를 확인해 주세요.</div> : upcoming.length ? upcoming.map((race) => <RaceCard key={race.id} race={race} onBet={() => router.push(`/betting/upcoming/${race.id}`)} onInfo={() => openInfo(race)} />) : <div className="empty-state">선택한 날짜에 예정 경주가 없습니다.</div>}</div><p className="race-note">* DB에 적재된 실제 일정입니다. 최신 일정 반영은 데이터 적재 상태에 따릅니다.</p></section>
           <section className="panel" id="past"><div className="panel-title"><div><h2>지난 경주 연습</h2><p>실제 지난 경주를 선택하고 출전표와 결과 자료로 모의 베팅을 진행합니다.</p></div><span className="badge past">복기 모드</span></div><div className="past-grid">{races.filter((race) => race.past).map((race) => <article className="past-mini" key={race.id}><div className="past-mini-top"><Image src={`/assets/${race.image}`} alt="경주 장면" width={81} height={66} /><div><h4>{race.venue} {String(race.number).padStart(2, "0")}경주</h4><p>{race.day} · {race.distance}<br />{race.horses}두 · {race.level}</p></div></div><div className="past-mini-bottom"><Link href="/challenge/past" className="btn border">지난 경주 선택 ↗</Link><span>모의 베팅 · 체험 포인트</span></div></article>)}</div></section>
           <section className="panel" id="recent"><div className="panel-title"><div><h2>내 최근 예측</h2><p>이용 흐름을 확인하기 위한 샘플 결과와 브라우저에 저장한 연습 기록입니다.</p></div><span className="badge">데모 기록</span></div><div className="recent-table-wrap"><table className="recent-table"><thead><tr>{["날짜", "경주", "승식", "내 선택", "결과", "포인트"].map((head) => <th key={head}>{head}</th>)}</tr></thead><tbody>{allRecords.map((record, index) => <tr key={`${record.name}-${index}`}><td>{record.day}</td><td>{record.name}</td><td>{record.kind}</td><td>{record.pick}</td><td><span className={`status ${record.result === "적중" ? "" : "gray"}`}>{record.result}</span></td><td className={`amount ${record.amount < 0 ? "negative" : ""}`}>{record.amount > 0 ? "+" : ""}{record.amount.toLocaleString()} P</td></tr>)}</tbody></table></div></section></div>
           <aside className="dashboard-aside" aria-label="대시보드 부가 정보">
@@ -78,8 +96,8 @@ export default function DashboardPage() {
     <footer className="footer"><div className="container"><div className="footer-top"><div><Link className="brand" href="/"><span><span className="brand-main">TRACK:<em>ON</em></span><small>RACE DATA × YOUR INSIGHT</small></span></Link><p>경마 정보를 더 깊이 읽고, 가상 포인트로 예측을 연습하는<br />프리미엄 경마 데이터 플랫폼.</p></div><nav className="footer-nav"><Link href="/#features">서비스 소개</Link><Link href="/tutorial">이용안내</Link><Link href="/#points">포인트 정책</Link><Link href="/#faq">FAQ</Link><Link href="/login">로그인</Link></nav></div><div className="footer-bottom"><span>© 2026 TRACK:ON · 비공식 서비스 UI 프로토타입</span><span>공공데이터 API · Google OAuth · 모의베팅 제출 · 포인트 정산은 연결되지 않았습니다. 실제 금전 거래는 제공하지 않습니다.</span></div></div></footer>
     <dialog ref={dialogRef} aria-labelledby="dialogTitle" onClose={() => setActiveRace(null)} onClick={(event) => { if (event.target === dialogRef.current) setActiveRace(null); }}>
       {activeRace && <div className="dialog-content">
-        <div className="dialog-head"><div><div className="eyebrow">RACE PREVIEW / SAMPLE DATA</div><h2 id="dialogTitle">{activeRace.venue} {String(activeRace.number).padStart(2, "0")}경주</h2></div><button type="button" className="dialog-close" aria-label="닫기" onClick={() => setActiveRace(null)}>×</button></div>
-        <p>아직 시작하지 않은 경주의 정보입니다. 실제 경주 일정과 출전 정보는 API 연동 후 제공됩니다.</p><div className="dialog-detail"><strong>{activeRace.day} · {activeRace.time}</strong><span>{activeRace.venue} · {activeRace.distance} · {activeRace.horses}두 · {activeRace.level}</span><span>이 경주 정보는 예시이며 실제 경주가 아닙니다.</span></div><div className="dialog-actions"><Link className="btn border" href="/tutorial">승식 가이드 보기</Link><Link className="btn" href={`/betting/upcoming/${activeRace.id}`}>예측 화면 열기 ↗</Link></div>
+        <div className="dialog-head"><div><div className="eyebrow">RACE PREVIEW / DATABASE</div><h2 id="dialogTitle">{activeRace.venue} {String(activeRace.number).padStart(2, "0")}경주</h2></div><button type="button" className="dialog-close" aria-label="닫기" onClick={() => setActiveRace(null)}>×</button></div>
+        <p>데이터베이스에 저장된 경주 일정 정보입니다.</p><div className="dialog-detail"><strong>{activeRace.day} · {activeRace.time}</strong><span>{activeRace.venue} · {activeRace.distance} · {activeRace.horses}두 · {activeRace.level}</span><span>출전 정보와 상태는 상세 화면에서 확인할 수 있습니다.</span></div><div className="dialog-actions"><Link className="btn border" href="/tutorial">승식 가이드 보기</Link><Link className="btn" href={`/betting/upcoming/${activeRace.id}`}>예측 화면 열기 ↗</Link></div>
       </div>}
     </dialog>
     <div className={`toast ${toast ? "show" : ""}`} role="status" aria-live="polite">{toast}</div>

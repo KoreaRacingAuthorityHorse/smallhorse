@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { getRaceList } from "@/lib/race-api";
 import AppHeader from "@/components/AppHeader";
 
 interface Race {
@@ -15,27 +17,30 @@ interface Race {
   distance: string;
 }
 
-const sampleRaces: Race[] = [
-  { id: "u1", type: "upcoming", venue: "서울", round: "07", date: "2026.10.31 (토)", time: "14:35", horses: 12, distance: "1,400m" },
-  { id: "u2", type: "upcoming", venue: "부산경남", round: "04", date: "2026.10.30 (금)", time: "13:15", horses: 10, distance: "1,200m" },
-  { id: "u3", type: "upcoming", venue: "제주", round: "03", date: "2026.10.30 (금)", time: "14:30", horses: 9, distance: "1,000m" },
-  { id: "u4", type: "upcoming", venue: "서울", round: "08", date: "2026.11.01 (일)", time: "15:10", horses: 11, distance: "1,600m" },
-  { id: "p1", type: "past", venue: "서울", round: "05", date: "2026.10.25 (일)", time: "13:40", horses: 11, distance: "1,300m" },
-  { id: "p2", type: "past", venue: "부산경남", round: "06", date: "2026.10.23 (금)", time: "15:20", horses: 12, distance: "1,400m" },
-  { id: "p3", type: "past", venue: "제주", round: "02", date: "2026.10.24 (토)", time: "12:05", horses: 10, distance: "1,000m" },
-  { id: "p4", type: "past", venue: "서울", round: "04", date: "2026.10.24 (토)", time: "12:35", horses: 12, distance: "1,200m" },
-];
+const venueName = (code: string) => code === "SEOUL" ? "서울" : code === "JEJU" ? "제주" : "부산경남";
+const formatDate = (value: string) => new Date(`${value}T00:00:00`).toLocaleDateString("ko-KR", { year: "numeric", month: "2-digit", day: "2-digit", weekday: "short" });
+const todayInSeoul = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 
 export default function HomePage() {
+  const router = useRouter();
+  const [races, setRaces] = useState<Race[]>([]);
+  const [raceLoading, setRaceLoading] = useState(true);
+  const [raceError, setRaceError] = useState(false);
   const [raceType, setRaceType] = useState<"upcoming" | "past">("upcoming");
   const [venue, setVenue] = useState<string>("all");
-  const [selectedRace, setSelectedRace] = useState<Race | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   const modalRef = useRef<HTMLDivElement>(null);
   const trackFillRef = useRef<HTMLSpanElement>(null);
   const journeySectionRef = useRef<HTMLElement>(null);
-  const lastActiveElementRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    getRaceList(undefined, { size: 100 }).then(({ races: items }) => {
+      if (active) setRaces(items.map((race) => ({ id: race.id, type: race.status === "FINISHED" || race.raceDate < todayInSeoul() ? "past" : "upcoming", venue: venueName(race.trackCode), round: String(race.raceNo).padStart(2, "0"), date: formatDate(race.raceDate), time: race.startTime, horses: race.entryCount, distance: `${race.distance.toLocaleString()}m` })));
+    }).catch(() => { if (active) setRaceError(true); }).finally(() => { if (active) setRaceLoading(false); });
+    return () => { active = false; };
+  }, []);
 
   const closeModal = useCallback(() => {
     setIsModalOpen(false);
@@ -79,12 +84,7 @@ export default function HomePage() {
       if (modalRef.current) {
         modalRef.current.focus();
       }
-    } else {
-      document.body.classList.remove("modal-open");
-      if (lastActiveElementRef.current) {
-        lastActiveElementRef.current.focus();
-      }
-    }
+    } else document.body.classList.remove("modal-open");
   }, [isModalOpen]);
 
   // Progressive scroll reveal and journey track fill
@@ -139,15 +139,11 @@ export default function HomePage() {
     }
   }, [raceType, venue]);
 
-  const filteredRaces = sampleRaces
+  const filteredRaces = races
     .filter((r) => r.type === raceType && (venue === "all" || r.venue === venue))
     .slice(0, 3);
 
-  const openModal = (race: Race, triggerEl: HTMLElement) => {
-    lastActiveElementRef.current = triggerEl;
-    setSelectedRace(race);
-    setIsModalOpen(true);
-  };
+  const openModal = (race: Race) => router.push(race.type === "past" ? `/race-data?raceKey=${encodeURIComponent(race.id)}#race` : `/betting/upcoming/${encodeURIComponent(race.id)}`);
 
   const raceName = (r: Race) => `${r.venue} 제${Number(r.round)}경주`;
 
@@ -322,12 +318,12 @@ export default function HomePage() {
             </div>
 
             <div className="race-grid" id="raceGrid" aria-live="polite">
-              {filteredRaces.length > 0 ? (
+              {raceLoading ? <div className="no-race" role="status">경주 정보를 불러오는 중입니다…</div> : raceError ? <div className="no-race" role="alert">경주 목록을 불러오지 못했습니다. API 연결을 확인해 주세요.</div> : filteredRaces.length > 0 ? (
                 filteredRaces.map((r) => (
                   <article key={r.id} className="race-card">
                     <div className="race-card-head">
                       <div>
-                        <div className="race-flag">{r.venue} / SAMPLE RACE</div>
+                        <div className="race-flag">{r.venue} / DB RACE</div>
                         <div className="race-number">
                           {r.round}
                           <span>R</span>
@@ -340,19 +336,19 @@ export default function HomePage() {
                     <h3>{raceName(r)}</h3>
                     <div className="race-meta">
                       <span>{r.date}</span>
-                      <span>{r.time} 예정 시각 (예시)</span>
+                      <span>{r.time} 출발 예정</span>
                     </div>
                     <div className="race-card-footer">
                       <div>
                         <strong>
                           {r.distance} &nbsp; / &nbsp; {r.horses}두
                         </strong>
-                        <small>UI 데모용 가상 경주 데이터</small>
+                        <small>데이터베이스 경주 정보</small>
                       </div>
                       <button
                         type="button"
                         data-open-race={r.id}
-                        onClick={(e) => openModal(r, e.currentTarget)}
+                        onClick={() => openModal(r)}
                       >
                         {r.type === "past" ? "연습하기" : "예측하기"} ↗
                       </button>
@@ -360,17 +356,11 @@ export default function HomePage() {
                   </article>
                 ))
               ) : (
-                <div className="no-race">선택한 조건에 해당하는 샘플 경주가 없습니다.</div>
+                <div className="no-race">선택한 조건에 해당하는 경주가 없습니다.</div>
               )}
             </div>
 
-            <div className="sample-strip">
-              <span className="sample-icon">!</span>
-              <p>
-                경주 카드에 표시된 모든 일정·출전마·수치는 <strong>샘플 데이터</strong>입니다. 실제 경주정보와 자동 동기화되지 않습니다.
-              </p>
-              <span className="sample-tag">DATA / DEMO</span>
-            </div>
+            <div className="sample-strip"><span className="sample-icon">i</span><p>표시되는 경주 일정은 적재된 데이터베이스 기록입니다. 제공 기간 밖의 일정은 표시되지 않습니다.</p><span className="sample-tag">DB DATA</span></div>
           </div>
         </section>
 
@@ -942,29 +932,27 @@ export default function HomePage() {
           </button>
           <div className="modal-eyebrow">RACE PREVIEW / SAMPLE</div>
           <h2 id="modalTitle">
-            {selectedRace?.type === "past" ? "지난 경주 연습" : "예정 경주 예측"}
+            {"예정 경주 예측"}
           </h2>
           <p id="modalDescription">
-            {selectedRace?.type === "past"
+            {false
               ? "종료된 경주를 복기하는 연습 모드입니다. 실제 경주 결과가 공개되어 있으므로 향후 낮은 보상 비율과 별도의 공정성 규칙이 적용될 예정입니다."
               : "아직 결과가 나오지 않은 경주를 예측하는 모드를 기획 중입니다. 실제 서비스에서는 공식 결과 확정 후 가상 포인트를 산정할 예정입니다."}
           </p>
           <div className="modal-info">
             <div>
               <strong id="modalRaceName">
-                {selectedRace ? raceName(selectedRace) : ""}
+                {""}
               </strong>
               <span id="modalRaceDetails">
-                {selectedRace
-                  ? `${selectedRace.date} · ${selectedRace.time} · ${selectedRace.horses}두 / 가상 샘플`
-                  : ""}
+                {""}
               </span>
             </div>
             <span
-              className={`pill ${selectedRace?.type === "past" ? "pill-gray" : "pill-red"}`}
+              className="pill pill-red"
               id="modalRaceStatus"
             >
-              {selectedRace?.type === "past" ? "지난 경주" : "예정 경주"}
+              {"예정 경주"}
             </span>
           </div>
           <div className="modal-actions">

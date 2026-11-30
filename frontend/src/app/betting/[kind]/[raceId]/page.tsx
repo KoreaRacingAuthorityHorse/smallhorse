@@ -1,21 +1,18 @@
 import { notFound } from "next/navigation";
 import RaceBettingClient from "@/components/betting/RaceBettingClient";
-import { getRaceWithEntries } from "@/data/races";
+import UpcomingRaceDetail from "@/components/race/UpcomingRaceDetail";
 import { getBlindRaceById } from "@/lib/past-race/service";
 import type { Race, RaceEntry } from "@/types/racing";
 import "../../../races/[id]/racing.css";
 
-export async function generateStaticParams() {
-  const { getRaces } = await import("@/data/races");
-  return getRaces({ status: "OPEN" }).filter((race) => race.id.startsWith("u")).map((race) => ({ kind: "upcoming", raceId: race.id }));
+export default function BettingRoute({ params }: { params: Promise<{ kind: string; raceId: string }> }) {
+  return <BettingRouteContent params={params} />;
 }
 
-export default async function BettingRoute({ params }: { params: Promise<{ kind: string; raceId: string }> }) {
+async function BettingRouteContent({ params }: { params: Promise<{ kind: string; raceId: string }> }) {
   const { kind, raceId } = await params;
   if (kind === "upcoming") {
-    const detail = getRaceWithEntries(raceId);
-    if (!detail || !detail.race.id.startsWith("u")) notFound();
-    return <RaceBettingClient key={`${kind}:${raceId}`} race={detail.race} entries={detail.entries} raceKind="upcoming" />;
+    return <UpcomingRaceDetail key={`${kind}:${raceId}`} raceKey={raceId} />;
   }
   if (kind === "pastBlind") {
     const blind = await getBlindRaceById(raceId);

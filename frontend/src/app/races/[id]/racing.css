@@ -2,6 +2,27 @@
 .bet-container { max-width: 1440px; width: calc(100% - 92px); margin: 0 auto; }
 .bet-main { padding: 46px 0 90px; }
 .bet-back { display: inline-block; color: var(--muted); font-weight: 700; margin-bottom: 26px; }
+.race-skeleton { display: block; border-radius: 5px; background: linear-gradient(100deg, #eee8e1 20%, #f8f4ef 38%, #eee8e1 56%); background-size: 220% 100%; animation: race-skeleton-shimmer 1.35s ease-in-out infinite; }
+.race-detail-skeleton-heading { min-height: 120px; }
+.race-skeleton-eyebrow { width: 130px; height: 12px; margin-bottom: 12px; }
+.race-skeleton-title { width: min(280px, 60vw); height: 40px; }
+.race-skeleton-meta { width: min(440px, 70vw); height: 16px; margin-top: 14px; }
+.race-skeleton-status { width: 86px; height: 38px; border-radius: 999px; }
+.race-skeleton-subtitle { width: 155px; height: 27px; }
+.race-skeleton-table { display: grid; }
+.race-skeleton-row { display: grid; grid-template-columns: 56px minmax(90px, 1fr) minmax(76px, .55fr); align-items: center; gap: 16px; min-height: 56px; border-bottom: 1px solid var(--line); }
+.race-skeleton-number { width: 34px; height: 34px; }
+.race-skeleton-name { width: min(180px, 90%); height: 15px; }
+.race-skeleton-jockey { width: min(92px, 90%); height: 15px; }
+.race-skeleton-controls { display: grid; gap: 15px; }
+.race-skeleton-control { width: 100%; height: 42px; }
+.race-detail-error { max-width: 720px; margin: 50px auto; }
+.race-detail-error h1 { font: 700 26px var(--serif); }
+.race-detail-error p { margin-top: 10px; color: var(--muted); }
+.race-detail-error-actions { display: flex; gap: 10px; margin-top: 22px; }
+.race-detail-back-button { border: 0; padding: 0; background: none; cursor: pointer; }
+@keyframes race-skeleton-shimmer { to { background-position-x: -220%; } }
+@media (prefers-reduced-motion: reduce) { .race-skeleton { animation: none; background: #eee8e1; } }
 .bet-eyebrow, .bet-step { color: var(--gold); font-size: 11px; font-weight: 800; letter-spacing: .15em; }
 .bet-heading { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin: 12px 0 26px; }
 .bet-heading h1 { font: 700 clamp(30px, 4vw, 45px) var(--serif); letter-spacing: -.05em; }

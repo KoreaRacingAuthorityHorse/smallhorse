@@ -139,6 +139,14 @@ create table horse_rating_history (
   captured_at  date not null,
   primary key (hr_no, captured_at, seq)
 );
+create index horse_meet_rating_idx on horse (home_meet, rating desc);
+create index horse_meet_starts_idx on horse (home_meet, starts_total desc);
+create index jockey_meet_win_rate_idx on jockey (home_meet, win_rate_total desc);
+create index jockey_meet_starts_idx on jockey (home_meet, starts_total desc);
+create index trainer_meet_win_rate_idx on trainer (home_meet, win_rate_total desc);
+create index trainer_meet_starts_idx on trainer (home_meet, starts_total desc);
+create index owner_meet_starts_idx on owner (home_meet, starts_total desc);
+create index owner_meet_prize_idx on owner (home_meet, prize_total desc);
 comment on table horse_rating_history is '레이팅 이력. 원천: 경주마 레이팅 API77(최근 4회). 수집 날짜별로 쌓는다.';
 
 create table horse_treatment (
@@ -203,6 +211,7 @@ create table race (
 );
 comment on table race is '경주 1건. race_key(경마장-일자-번호)가 외부에 노출하는 식별자. 원천: 경주개요 API3_1, 경주결과종합 API299, 코너별통과순위 API303, 경주계획표 API72_2(예정 경주), 경주로정보 API189_1(날씨·주로상태·함수율).';
 create index race_date_idx on race (race_date, meet_code);
+create index race_date_status_meet_idx on race (race_date desc, status, meet_code, race_no);
 
 create table race_entry (
   race_id            bigint not null references race on delete cascade,

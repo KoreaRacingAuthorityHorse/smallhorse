@@ -44,9 +44,11 @@ public class SecurityConfig {
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                .requestMatchers("/api/health", "/oauth2/**", "/login/oauth2/**").permitAll()
+                .requestMatchers("/api/health", "/api/races", "/api/races/**",
+                    "/api/horses", "/api/horses/**", "/api/jockeys", "/api/jockeys/**",
+                    "/api/trainers", "/api/trainers/**", "/api/owners", "/api/owners/**",
+                    "/oauth2/**", "/login/oauth2/**").permitAll()
                 .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
-                // TODO: 경주 데이터 조회 API 공개 범위 결정 후 permitAll 추가
                 .anyRequest().authenticated())
             .oauth2Login(o -> o.successHandler(successHandler))
             .oauth2ResourceServer(rs -> rs
@@ -97,9 +99,11 @@ public class SecurityConfig {
     // ---- CORS ----
 
     @Bean
-    CorsConfigurationSource corsConfigurationSource(@Value("${app.frontend-url}") String frontendUrl) {
+    CorsConfigurationSource corsConfigurationSource(
+            @Value("${app.cors.allowed-origins}") String configuredOrigins) {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(List.of(frontendUrl));
+        config.setAllowedOrigins(java.util.Arrays.stream(configuredOrigins.split(","))
+            .map(String::trim).filter(origin -> !origin.isEmpty()).toList());
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
         config.setAllowCredentials(true);

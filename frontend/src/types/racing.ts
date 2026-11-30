@@ -23,7 +23,42 @@ export interface RaceEntry {
   horseName: string;
   jockeyName: string;
   scratched: boolean;
-  odds: number;
+  odds: number | null;
+  entryStatus?: string;
+  entryStatusName?: string;
+  selectable?: boolean;
+  carriedKg?: number | null;
+  recentRaces?: RecentRace[];
+  runningStyle?: "FRONT_RUNNER" | "STALKER" | "MID_PACK" | "CLOSER" | null;
+  runningStyleSampleCount?: number;
+  runningStyleMedianEarlyPosition?: number | null;
+  runningStyleUnavailableReason?: "NO_CHECKPOINT_DATA" | "INSUFFICIENT_HISTORY" | null;
+  career?: Career;
+}
+
+export interface RecentRace {
+  raceDate: string;
+  venue: string;
+  raceNo: number;
+  distanceM: number;
+  finishPosition: number | null;
+  finishTime: number | null;
+  winOdds: number | null;
+}
+
+export interface CareerStats {
+  startsTotal: number | null;
+  winsTotal: number | null;
+  secondsTotal: number | null;
+  startsLastYear: number | null;
+  winsLastYear: number | null;
+  secondsLastYear: number | null;
+}
+
+export interface Career {
+  horse: CareerStats | null;
+  jockey: CareerStats | null;
+  trainer: CareerStats | null;
 }
 
 export interface Selection {

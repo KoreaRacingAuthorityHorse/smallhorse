@@ -62,7 +62,7 @@ export default function RaceDataPage() {
           {tab === "horse" && <HorseTab />}
           {tab === "data" && <DataTab />}
 
-          <p className="rd-demo">데모 화면 · 말과 사람 이름, 수치는 모두 가상 데이터예요</p>
+          <p className="rd-demo">화면에 표시되는 경주·경주마·인물 정보는 데이터베이스 조회 결과입니다.</p>
         </div>
       </main>
 

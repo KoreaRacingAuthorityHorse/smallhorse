@@ -60,7 +60,7 @@ function HorseChoices({ entries, selected, showHorseNames, onToggle }: {
   return <div className="bet-horse-choices">{entries.map((entry) => {
     const index = selected.indexOf(entry.horseNo);
     return <button key={entry.horseNo} type="button" aria-pressed={index >= 0}
-      className={index >= 0 ? "active" : ""} disabled={entry.scratched}
+      className={index >= 0 ? "active" : ""} disabled={entry.selectable === false || entry.scratched}
       aria-label={`${entry.horseNo}번${showHorseNames && entry.horseName ? ` ${entry.horseName}` : ""} ${index >= 0 ? "선택 해제" : "선택"}`}
       data-tooltip={showHorseNames && entry.horseName ? entry.horseName : undefined}
       onClick={() => onToggle(entry.horseNo)}>

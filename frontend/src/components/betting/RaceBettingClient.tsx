@@ -28,7 +28,7 @@ function restore(key: string, entries: RaceEntry[], raceKind: "upcoming" | "past
       !Array.isArray(draft.selected) || !Array.isArray(draft.groups) ||
       draft.groups.length < 1 || draft.groups.length > meta.requiredCount ||
       !draft.groups.every(Array.isArray)) return fallback;
-    const eligible = new Set(entries.filter((entry) => !entry.scratched).map((entry) => entry.horseNo));
+    const eligible = new Set(entries.filter((entry) => entry.selectable !== false && !entry.scratched).map((entry) => entry.horseNo));
     const clean = (picks: number[]) => [...new Set(picks)].filter((horse) => eligible.has(horse));
     const slip = Array.isArray(saved.slip) ? (saved.slip as BetSlipItem[]).filter((item) =>
       item?.raceKind === raceKind && key === `trackon:bet-draft:${raceKind}:${item.raceId}` &&
@@ -125,7 +125,7 @@ export default function RaceBettingClient({ race, entries, raceKind = "upcoming"
       <div className="bet-primary">
         <section className="bet-panel bet-entries" aria-labelledby="bet-entries-title">
           <div className="bet-section-head"><div><p className="bet-step">HORSE INFORMATION</p><h2 id="bet-entries-title">출전마 정보</h2></div><button className="bet-info-open" type="button" onClick={() => setHorseInfoOpen(true)}>전체 정보 보기</button></div>
-          <EntryTable entries={entries} selected={selectedHorses} onToggle={toggleHorse} detailed showHorseNames={raceKind !== "pastBlind"} />
+          {entries.length ? <EntryTable entries={entries} selected={selectedHorses} onToggle={toggleHorse} detailed showHorseNames={raceKind !== "pastBlind"} raceType={raceKind} /> : <p className="bet-muted" role="status">등록된 출전마 정보가 없습니다.</p>}
         </section>
       </div>
       <aside className="bet-sidebar">
@@ -144,7 +144,7 @@ export default function RaceBettingClient({ race, entries, raceKind = "upcoming"
     </div>
   </div></main>
     <button className="bet-mobile-info" type="button" onClick={() => setHorseInfoOpen(true)} aria-haspopup="dialog">출전마 정보</button>
-    <HorseInfoDialog open={horseInfoOpen} entries={entries} selected={selectedHorses} showHorseNames={raceKind !== "pastBlind"} onToggle={toggleHorse} onClose={() => setHorseInfoOpen(false)} />
+    <HorseInfoDialog open={horseInfoOpen} entries={entries} selected={selectedHorses} showHorseNames={raceKind !== "pastBlind"} raceType={raceKind} onToggle={toggleHorse} onClose={() => setHorseInfoOpen(false)} />
     <SlipDialog open={!!pendingItem} title="중복 조합 추가 확인" onClose={() => setPendingItem(null)}>
       {pending && <><p>기존 슬립과 겹치는 {pending.duplicates.length}조합 · 추가 중복 금액 {pending.duplicateStake.toLocaleString()}P</p>
         <p>이번 추가 {pending.addedStake.toLocaleString()}P · 추가 후 총액 {pending.totalStake.toLocaleString()}P</p>
