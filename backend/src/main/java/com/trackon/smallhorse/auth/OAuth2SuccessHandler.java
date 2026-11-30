@@ -1,52 +1,72 @@
 package com.trackon.smallhorse.auth;
 
 import java.io.IOException;
+import java.util.Map;
+import java.util.Optional;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.ResponseCookie;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.stereotype.Component;
 
-/** 소셜 로그인 성공 시 자체 JWT를 HttpOnly 쿠키로 내려주고 프론트로 redirect. */
+import com.trackon.smallhorse.auth.JwtService.SignupClaims;
+import com.trackon.smallhorse.user.Provider;
+import com.trackon.smallhorse.user.User;
+import com.trackon.smallhorse.user.UserService;
+
+/**
+ * 소셜 로그인 성공 처리.
+ * - 이미 가입한 회원: 로그인 JWT 쿠키를 내려주고 대시보드로 보낸다.
+ * - 신규: DB 에 저장하지 않고 가입용 임시 JWT 쿠키만 내려주고 /signup 으로 보낸다.
+ *   닉네임·약관 동의를 마치는 순간(POST /api/users/signup)에 비로소 회원 행이 만들어진다.
+ */
 @Component
 public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
 
-    public static final String COOKIE_NAME = "access_token";
+    public static final String COOKIE_NAME = AuthCookies.LOGIN;
 
-    private final JwtService jwtService;
+    private final UserService userService;
+    private final AuthCookies cookies;
     private final String frontendUrl;
-    private final boolean secureCookie;
 
-    public OAuth2SuccessHandler(JwtService jwtService,
-                                @Value("${app.frontend-url}") String frontendUrl,
-                                @Value("${app.jwt.cookie-secure}") boolean secureCookie) {
-        this.jwtService = jwtService;
+    public OAuth2SuccessHandler(UserService userService, AuthCookies cookies,
+                                @Value("${app.frontend-url}") String frontendUrl) {
+        this.userService = userService;
+        this.cookies = cookies;
         this.frontendUrl = frontendUrl;
-        this.secureCookie = secureCookie;
     }
 
     @Override
     public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response,
                                         Authentication authentication) throws IOException {
         OAuth2AuthenticationToken token = (OAuth2AuthenticationToken) authentication;
-        // TODO: 회원 조회/생성(User 엔티티) 후 내부 user id를 subject로 사용
-        String subject = token.getAuthorizedClientRegistrationId() + ":" + token.getName();
-        String name = String.valueOf(token.getPrincipal().getAttributes().getOrDefault("name", ""));
+        Provider provider = Provider.valueOf(token.getAuthorizedClientRegistrationId().toUpperCase());
+        Map<String, Object> attrs = token.getPrincipal().getAttributes();
+        String email = attr(attrs, "email");
+        String name = attr(attrs, "name");
+        String picture = attr(attrs, "picture");
 
-        ResponseCookie cookie = ResponseCookie.from(COOKIE_NAME, jwtService.issue(subject, name))
-                .httpOnly(true)
-                .secure(secureCookie)
-                .sameSite("Lax")
-                .path("/")
-                .maxAge(jwtService.getExpiration())
-                .build();
-        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
-        response.sendRedirect(frontendUrl);
+        Optional<User> member = userService.loginIfMember(provider, token.getName(), email, name, picture);
+        if (member.isPresent()) {
+            cookies.addLogin(response, member.get());
+            response.sendRedirect(frontendUrl + "/dashboard");
+            return;
+        }
+        if (email == null) {
+            // 이메일은 필수 정보다. 동의하지 않았거나 제공되지 않으면 가입을 진행할 수 없다.
+            response.sendRedirect(frontendUrl + "/login?error=email");
+            return;
+        }
+        cookies.addSignup(response, new SignupClaims(provider, token.getName(), email, name, picture));
+        response.sendRedirect(frontendUrl + "/signup");
+    }
+
+    private static String attr(Map<String, Object> attrs, String key) {
+        Object value = attrs.get(key);
+        return value == null ? null : value.toString();
     }
 }

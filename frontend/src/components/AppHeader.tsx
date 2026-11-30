@@ -1,8 +1,11 @@
 ﻿"use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { LogOut } from "lucide-react";
 import { useWallet } from "@/lib/demo-wallet";
+import { useAuth } from "./auth-context";
 import styles from "./AppHeader.module.css";
 
 // 서비스 화면 공통 헤더. 구조와 반응형 배치는 CSS Module로 격리한다.
@@ -10,9 +13,46 @@ import styles from "./AppHeader.module.css";
 // 기존 페이지들은 아직 각자 헤더를 복사해 쓰고 있어, 이후 이 컴포넌트로 합칠 수 있다.
 type Section = "race-data" | "races" | "bet-upcoming" | "bet-past" | "guide" | "ranking" | "dashboard";
 
+// 로그인 여부는 서버가 백엔드로 검증한 값(useAuth)을 따른다. 로그인했을 때만 포인트와 로그아웃을 보여준다.
+function HeaderTools() {
+  const user = useAuth();
+  const wallet = useWallet();
+  const router = useRouter();
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  // 서버가 로그인·가입용 쿠키를 지운다. 요청이 실패해도 화면은 로그인으로 보낸다.
+  const logout = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+      sessionStorage.removeItem("trackon-demo-login");
+    } catch {
+      // 네트워크 오류·저장소 접근 제한은 무시하고 로그인 화면으로 이동한다
+    }
+    router.replace("/login");
+    router.refresh(); // 레이아웃에서 읽은 로그인 상태를 다시 가져온다
+    setLoggingOut(false);
+  };
+
+  if (!user) {
+    return <Link className={styles.loginLink} href="/login">로그인</Link>;
+  }
+  return (
+    <>
+      <span className={styles.points} aria-label="보유 체험 포인트">
+        <span className={styles.coin}>P</span>
+        {wallet ? wallet.balance.toLocaleString("ko-KR") : "-"} P
+      </span>
+      <button type="button" className={styles.logout} onClick={logout} disabled={loggingOut} aria-label="로그아웃" title="로그아웃">
+        <LogOut size={18} strokeWidth={2.2} aria-hidden="true" />
+      </button>
+    </>
+  );
+}
+
 export default function AppHeader({ active }: { active?: Section }) {
   const [open, setOpen] = useState(false);
-  const wallet = useWallet();
   const navRef = useRef<HTMLElement>(null);
   const cls = (key: Section) => (active === key ? "active" : undefined);
   const betActive = active === "bet-upcoming" || active === "bet-past";
@@ -90,10 +130,9 @@ export default function AppHeader({ active }: { active?: Section }) {
             <Link className={`${styles.navLink} ${cls("dashboard") ? styles.activeLink : ""}`} href="/dashboard" onClick={closeAll}>MY DASHBOARD</Link>
           </nav>
           <div className={styles.tools}>
-            <span className={styles.points} aria-label="보유 체험 포인트">
-              <span className={styles.coin}>P</span>
-              {wallet ? wallet.balance.toLocaleString("ko-KR") : "-"} P
-            </span>
+            <Suspense fallback={null}>
+              <HeaderTools />
+            </Suspense>
           </div>
           <button
             className={styles.mobileToggle}

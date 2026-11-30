@@ -31,9 +31,10 @@ export default function LoginPage() {
   };
 
   const handleGoogleLogin = () => {
-    showToast(
-      "Google 인증은 아직 연결되지 않았습니다. 아래 데모 계정 버튼으로 대시보드 화면을 확인할 수 있습니다."
-    );
+    // Spring Security OAuth2 로그인 시작점. 성공하면 백엔드가 access_token 쿠키를 심고 프론트로 redirect 한다.
+    // 쿠키는 포트와 무관하게 호스트 단위라 localhost:8080 에서 받은 쿠키를 localhost:3000 도 사용한다.
+    const backend = process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://localhost:8080";
+    window.location.href = `${backend}/oauth2/authorization/google`;
   };
 
   const handleDemoLogin = () => {
@@ -162,7 +163,7 @@ export default function LoginPage() {
             <div className="auth-info">
               <b style={{ color: "var(--wine)" }}>프로토타입 안내</b>
               <br />
-              Google 버튼은 실제 계정 로그인 기능이 아닙니다. 데모 계정은
+              Google 버튼은 백엔드 Google 로그인으로 연결됩니다. 데모 계정은
               브라우저에만 일부 체험 기록을 보관하며, 서버·금전·실제 포인트
               데이터와 연결되지 않습니다.
             </div>
