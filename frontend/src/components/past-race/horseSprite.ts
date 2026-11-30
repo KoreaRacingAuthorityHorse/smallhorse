@@ -12,7 +12,7 @@ const COATS: [string, string][] = [
   ["#e0b46a", "#f3e6c6"], // 황금색(palomino)
   ["#a8784f", "#3d2b22"],
 ];
-const coatOf = (no: number) => COATS[(no * 7 + 3) % COATS.length];
+export const coatOf = (no: number) => COATS[(no * 7 + 3) % COATS.length];
 
 export interface HorseDrawOptions {
   x: number;

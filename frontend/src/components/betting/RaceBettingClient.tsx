@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import type { Race, RaceEntry } from "@/types/racing";
+import type { Race, RaceConditions, RaceEntry } from "@/types/racing";
 import AppHeader from "@/components/AppHeader";
 
 import BetDraftEditor, { initialDraft, type Draft } from "./BetDraftEditor";
@@ -48,6 +48,20 @@ function restore(key: string, entries: RaceEntry[], raceKind: "upcoming" | "past
 
 const tracks = { SEOUL: "서울", BUSAN: "부산경남", JEJU: "제주" };
 const status = { SCHEDULED: "예정", OPEN: "구매 가능", CLOSED: "마감", CANCELLED: "취소", FINISHED: "종료" };
+
+/** 날씨·주로 상태·부담 방식처럼 경기장과 경주 조건을 한 줄로 보여 준다. */
+function RaceConditionsLine({ conditions: c }: { conditions: RaceConditions }) {
+  const items = [
+    c.weather && ["날씨", c.weather],
+    c.track && ["주로", c.waterPct != null ? `${c.track} (함수율 ${c.waterPct}%)` : c.track],
+    c.weightRule && ["부담", c.weightRule],
+    c.ageCond && ["연령", c.ageCond],
+    c.bigRace && ["경주", "특별·대상 경주"],
+  ].filter(Boolean) as [string, string][];
+  if (!items.length) return null;
+  return <ul className="bet-conditions" aria-label="경주 조건">{items.map(([label, value]) =>
+    <li key={label}><span>{label}</span> {value}</li>)}</ul>;
+}
 
 export default function RaceBettingClient({ race, entries, raceKind = "upcoming", testOnly = false }: { race: Race; entries: RaceEntry[]; raceKind?: "upcoming" | "pastBlind"; testOnly?: boolean }) {
   const key = `trackon:bet-draft:${raceKind}:${race.id}`;
@@ -120,7 +134,10 @@ export default function RaceBettingClient({ race, entries, raceKind = "upcoming"
 
   return <div className="bet-page"><AppHeader active="bet-upcoming" /><main className="bet-main"><div className="bet-container">
     <Link className="bet-back" href="/dashboard">← 경주 목록으로</Link>
-    <header className="bet-heading"><div><div className="bet-eyebrow">{race.status === "FINISHED" ? "PAST RACE" : "UPCOMING RACE"}　/　RACE DETAIL</div><h1>{tracks[race.trackCode]} {String(race.raceNo).padStart(2, "0")}R</h1><p>{race.raceDate} · {race.startTime} · {race.distance.toLocaleString()}m · {race.entryCount}두 · {race.className}</p></div><span className={`bet-status ${race.status === "OPEN" ? "is-open" : ""}`}>{status[race.status]}</span></header>
+    <header className="bet-heading"><div><div className="bet-eyebrow">{raceKind === "pastBlind" ? "PAST RACE · BLIND" : race.status === "FINISHED" ? "PAST RACE" : "UPCOMING RACE"}　/　RACE DETAIL</div>
+      <h1>{race.venueName ?? tracks[race.trackCode]} {raceKind === "pastBlind" ? "지난 경주" : `${String(race.raceNo).padStart(2, "0")}R`}</h1>
+      <p>{[race.raceDate, race.startTime, `${race.distance.toLocaleString()}m`, `${race.entryCount}두`, race.className].filter(Boolean).join(" · ")}</p>
+      {race.conditions && <RaceConditionsLine conditions={race.conditions} />}</div><span className={`bet-status ${race.status === "OPEN" ? "is-open" : ""}`}>{status[race.status]}</span></header>
     <div className="bet-layout">
       <div className="bet-primary">
         <section className="bet-panel bet-entries" aria-labelledby="bet-entries-title">
