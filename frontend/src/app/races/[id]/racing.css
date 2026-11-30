@@ -49,8 +49,8 @@
 @media (max-width: 620px) {
   .bet-section-head .bet-info-open { display: inline-flex; }
   .bet-mobile-info { display: none; }
-  .bet-entries .bet-entry-table th:nth-child(n + 5),
-  .bet-entries .bet-entry-table td:nth-child(n + 5) { display: none; }
+  .bet-entries .bet-entry-table:not(.bet-entry-table-expanded) th:nth-child(n + 5),
+  .bet-entries .bet-entry-table:not(.bet-entry-table-expanded) td:nth-child(n + 5) { display: none; }
 }
 .bet-horse-choices button.active .bet-saddle { outline: 2px solid var(--wine); outline-offset: 0; }
 .bet-horse-choices button:focus-visible .bet-saddle { outline: 2px solid var(--gold); outline-offset: 0; }
@@ -101,6 +101,10 @@
 .bet-sidebar li { padding: 8px 0; border-bottom: 1px solid var(--line); }
 .bet-sidebar li button { margin-inline-start: 8px; color: var(--wine); text-decoration: underline; }
 .bet-entry-table-wrap { width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
+.bet-entry-table-wrap-expanded { scrollbar-width: thin; }
+.bet-entry-table-expanded { min-width: 1180px; }
+.bet-entry-table-expanded th, .bet-entry-table-expanded td { padding: 9px 10px; font-variant-numeric: tabular-nums; }
+.bet-recent-results { display: inline-flex; gap: 6px; }
 .bet-entry-table { width: 100%; border-collapse: collapse; text-align: left; white-space: nowrap; font-size: 13px; }
 .bet-entry-table th, .bet-entry-table td { padding: 10px 12px; border-bottom: 1px solid var(--line); }
 .bet-entry-table th { color: var(--muted); font-size: 11px; }

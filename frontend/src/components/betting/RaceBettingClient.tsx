@@ -125,7 +125,7 @@ export default function RaceBettingClient({ race, entries, raceKind = "upcoming"
       <div className="bet-primary">
         <section className="bet-panel bet-entries" aria-labelledby="bet-entries-title">
           <div className="bet-section-head"><div><p className="bet-step">HORSE INFORMATION</p><h2 id="bet-entries-title">출전마 정보</h2></div><button className="bet-info-open" type="button" onClick={() => setHorseInfoOpen(true)}>전체 정보 보기</button></div>
-          {entries.length ? <EntryTable entries={entries} selected={selectedHorses} onToggle={toggleHorse} detailed showHorseNames={raceKind !== "pastBlind"} raceType={raceKind} /> : <p className="bet-muted" role="status">등록된 출전마 정보가 없습니다.</p>}
+          {entries.length ? <EntryTable entries={entries} selected={selectedHorses} onToggle={toggleHorse} detailed expandedDetails={raceKind === "upcoming"} showHorseNames={raceKind !== "pastBlind"} raceType={raceKind} /> : <p className="bet-muted" role="status">등록된 출전마 정보가 없습니다.</p>}
         </section>
       </div>
       <aside className="bet-sidebar">
