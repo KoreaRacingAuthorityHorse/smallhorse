@@ -17,8 +17,31 @@ export interface Race {
   result?: number[];
 }
 
-export interface RaceEntry {
-  raceId: Race["id"];
+export interface RecentRace {
+  raceDate: string;
+  venue: string;
+  raceNo: number;
+  distanceM: number;
+  finishPosition: number | null;
+  finishTime: number | null;
+  winOdds: number | null;
+}
+
+/** Additional values exposed by /api/races/{raceKey}/data, not race detail. */
+export interface RaceDataEntryDetails {
+  sex: string | null;
+  age: number | null;
+  birthCountry: string | null;
+  rating: number | null;
+  bodyWeightKg: number | null;
+  bodyWeightDelta: number | null;
+  popularityRank: number | null;
+  placeOdds: number | null;
+}
+
+/** Combined view model; race-data fields remain optional until that endpoint is loaded. */
+export interface RaceEntry extends Partial<RaceDataEntryDetails> {
+  raceId: string;
   horseNo: number;
   horseName: string;
   jockeyName: string;
@@ -34,16 +57,6 @@ export interface RaceEntry {
   runningStyleMedianEarlyPosition?: number | null;
   runningStyleUnavailableReason?: "NO_CHECKPOINT_DATA" | "INSUFFICIENT_HISTORY" | null;
   career?: Career;
-}
-
-export interface RecentRace {
-  raceDate: string;
-  venue: string;
-  raceNo: number;
-  distanceM: number;
-  finishPosition: number | null;
-  finishTime: number | null;
-  winOdds: number | null;
 }
 
 export interface CareerStats {

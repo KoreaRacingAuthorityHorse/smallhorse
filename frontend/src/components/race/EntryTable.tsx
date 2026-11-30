@@ -22,7 +22,6 @@ function carriedWeight(entry: RaceEntry) {
 }
 
 function recentRaceLabel(race: RecentRace) {
-  if (race.status === "SCRATCHED" || race.status === "EXCLUDED" || race.status === "START_EXCLUDED") return "출전 제외";
   if (race.finishPosition == null) return "기록 없음";
   return `${race.finishPosition}착`;
 }

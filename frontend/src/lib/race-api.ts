@@ -1,4 +1,4 @@
-import type { Race, RaceEntry, RaceStatus, TrackCode, RecentRace, Career } from "@/types/racing";
+import type { Race, RaceEntry, RaceStatus, TrackCode, RecentRace, Career, RaceDataEntryDetails } from "@/types/racing";
 
 type ApiRace = {
   raceKey: string;
@@ -19,9 +19,11 @@ type ApiRaceList = {
   races: { content: ApiRace[]; totalElements: number; totalPages: number; number: number; size: number };
 };
 
+type ApiRaceDataEntry = RaceDataEntryDetails & { horseNo: number; horseId: string | null; horseName: string; jockeyName: string | null; trainerName: string | null; ownerName: string | null; entryStatus: string; entryStatusName: string; selectable: boolean; carriedKg: number | null; equipment: string | null; finishPosition: number | null; finishTime: number | null; margin: string | null; winOdds: number | null; s1fTime: number | null; last3fTime: number | null; last1fTime: number | null; checkpoints: Array<{ code: string; sequence: number | null; metersFromStart: number | null; passRank: number | null; cumulativeTime: number | null }> };
+
 export type ApiRaceData = {
   race: ApiRace & { name: string; ageCondition: string | null; sexCondition: string | null; weightRule: string | null; weather: string | null; trackState: string | null; waterPct: number | null; finalResult: boolean };
-  entries: Array<{ horseNo: number; horseId: string | null; horseName: string; sex: string | null; age: number | null; jockeyName: string | null; trainerName: string | null; ownerName: string | null; entryStatus: string; entryStatusName: string; selectable: boolean; carriedKg: number | null; bodyWeightKg: number | null; bodyWeightDelta: number | null; equipment: string | null; finishPosition: number | null; finishTime: number | null; margin: string | null; popularityRank: number | null; winOdds: number | null; placeOdds: number | null; s1fTime: number | null; last3fTime: number | null; last1fTime: number | null; checkpoints: Array<{ code: string; sequence: number | null; metersFromStart: number | null; passRank: number | null; cumulativeTime: number | null }> }>;
+  entries: ApiRaceDataEntry[];
   splits: Array<{ furlong: number; meters: number; splitTime: number | null; cumulativeTime: number | null }>;
   cornerOrders: Array<{ checkpoint: string; order: string }>;
   payouts: Array<{ poolCode: string; poolName: string; hitNo: number | null; combination: string; odds: number | null }>;
@@ -106,6 +108,29 @@ export function mapApiEntries(raceId: string, entries: ApiEntry[]): RaceEntry[] 
     runningStyleMedianEarlyPosition: entry.runningStyleMedianEarlyPosition ?? null,
     runningStyleUnavailableReason: entry.runningStyleUnavailableReason ?? "NO_CHECKPOINT_DATA",
     career: entry.career ?? { horse: null, jockey: null, trainer: null },
+  }));
+}
+
+export function mapApiRaceDataEntries(raceId: string, entries: ApiRaceDataEntry[]): RaceEntry[] {
+  return entries.map((entry) => ({
+    raceId,
+    horseNo: entry.horseNo,
+    horseName: entry.horseName,
+    jockeyName: entry.jockeyName ?? "未定",
+    scratched: !entry.selectable,
+    odds: entry.winOdds,
+    entryStatus: entry.entryStatus,
+    entryStatusName: entry.entryStatusName,
+    selectable: entry.selectable,
+    carriedKg: entry.carriedKg,
+    sex: entry.sex,
+    age: entry.age,
+    birthCountry: entry.birthCountry,
+    rating: entry.rating,
+    bodyWeightKg: entry.bodyWeightKg,
+    bodyWeightDelta: entry.bodyWeightDelta,
+    popularityRank: entry.popularityRank,
+    placeOdds: entry.placeOdds,
   }));
 }
 
