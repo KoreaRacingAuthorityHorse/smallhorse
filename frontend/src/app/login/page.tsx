@@ -3,15 +3,18 @@
 import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { startGoogleLogin } from "@/lib/auth";
 
 export default function LoginPage() {
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState("");
   const [toastVisible, setToastVisible] = useState(false);
+  const [authError, setAuthError] = useState(false);
   const toastTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
+    setAuthError(new URLSearchParams(window.location.search).has("authError"));
     return () => {
       if (toastTimerRef.current) {
         clearTimeout(toastTimerRef.current);
@@ -31,9 +34,8 @@ export default function LoginPage() {
   };
 
   const handleGoogleLogin = () => {
-    showToast(
-      "Google 인증은 아직 연결되지 않았습니다. 아래 데모 계정 버튼으로 대시보드 화면을 확인할 수 있습니다."
-    );
+    try { startGoogleLogin(); }
+    catch { showToast("로그인 페이지를 열지 못했습니다. 잠시 후 다시 시도해 주세요."); }
   };
 
   const handleDemoLogin = () => {
@@ -136,8 +138,7 @@ export default function LoginPage() {
               당신의 경주를 시작하세요.
             </h2>
             <p>
-              서비스는 Google 계정 로그인 방식을 사용할 예정입니다. 지금은 계정
-              연결 없이 화면을 미리 살펴볼 수 있습니다.
+              Google 계정으로 로그인하면 경주 예측과 개인 기록을 계정에 연결합니다.
             </p>
             <button
               type="button"
@@ -150,21 +151,13 @@ export default function LoginPage() {
               </span>{" "}
               Google 계정으로 계속하기
             </button>
+            {authError && <div className="auth-alert show" role="alert">Google 로그인을 완료하지 못했습니다. 계정 설정을 확인하고 다시 시도해 주세요.</div>}
             <div className="auth-separator">또는</div>
-            <button
-              type="button"
-              className="btn block"
-              id="demoLogin"
-              onClick={handleDemoLogin}
-            >
-              샘플 계정으로 대시보드 체험하기 ↗
-            </button>
+            <button type="button" className="btn block" id="demoLogin" onClick={handleDemoLogin}>샘플 화면 둘러보기 ↗</button>
             <div className="auth-info">
-              <b style={{ color: "var(--wine)" }}>프로토타입 안내</b>
+              <b style={{ color: "var(--wine)" }}>계정 안내</b>
               <br />
-              Google 버튼은 실제 계정 로그인 기능이 아닙니다. 데모 계정은
-              브라우저에만 일부 체험 기록을 보관하며, 서버·금전·실제 포인트
-              데이터와 연결되지 않습니다.
+              로그인하면 인증 정보는 보호된 HttpOnly 쿠키로 저장됩니다. 샘플 화면은 계정에 로그인하지 않고 둘러볼 수 있습니다.
             </div>
             <Link href="/#races" className="back-link">
               ← 로그인 없이 경주정보 보기
@@ -203,8 +196,7 @@ export default function LoginPage() {
           <div className="footer-bottom">
             <span>© 2026 TRACK:ON · 비공식 서비스 UI 프로토타입</span>
             <span>
-              공공데이터 API · Google OAuth · 모의베팅 제출 · 포인트 정산은
-              연결되지 않았습니다. 실제 금전 거래는 제공하지 않습니다.
+              모의베팅 제출과 포인트 정산은 아직 연결되지 않았습니다. 실제 금전 거래는 제공하지 않습니다.
             </span>
           </div>
         </div>

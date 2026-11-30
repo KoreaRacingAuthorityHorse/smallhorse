@@ -75,6 +75,8 @@
   font-weight: 900;
   white-space: nowrap;
 }
+.account { color: #4b433e; font-size: 12px; font-weight: 800; white-space: nowrap; }
+.logout { border: 0; background: transparent; color: #777; font: inherit; font-size: 11px; cursor: pointer; white-space: nowrap; }
 .coin {
   display: grid;
   width: 21px;

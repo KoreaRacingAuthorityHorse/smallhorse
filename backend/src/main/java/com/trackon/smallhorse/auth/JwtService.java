@@ -28,14 +28,14 @@ public class JwtService {
         return expiration;
     }
 
-    public String issue(String subject, String name) {
+    public String issue(String subject, String role) {
         Instant now = Instant.now();
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer("smallhorse")
                 .subject(subject)
                 .issuedAt(now)
                 .expiresAt(now.plus(expiration))
-                .claim("name", name)
+                .claim("role", role)
                 .build();
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
         return encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();

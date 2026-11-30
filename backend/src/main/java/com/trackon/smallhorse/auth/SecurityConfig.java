@@ -15,7 +15,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
-import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -37,20 +37,25 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain filterChain(HttpSecurity http, OAuth2SuccessHandler successHandler,
-                                    BearerTokenResolver bearerTokenResolver) throws Exception {
+                                    BearerTokenResolver bearerTokenResolver,
+                                    @Value("${app.jwt.cookie-secure}") boolean secureCookie,
+                                    @Value("${app.jwt.cookie-same-site:Lax}") String sameSite) throws Exception {
+        CookieCsrfTokenRepository csrfRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        csrfRepository.setCookieCustomizer(cookie -> cookie.secure(secureCookie).sameSite(sameSite).path("/"));
         http
-            .csrf(AbstractHttpConfigurer::disable)   // 쿠키는 SameSite=Lax 사용
+            .csrf(csrf -> csrf.csrfTokenRepository(csrfRepository))
             .cors(Customizer.withDefaults())
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                .requestMatchers("/api/health", "/api/races", "/api/races/**",
+                .requestMatchers("/api/health", "/api/csrf", "/api/races", "/api/races/**",
                     "/api/horses", "/api/horses/**", "/api/jockeys", "/api/jockeys/**",
                     "/api/trainers", "/api/trainers/**", "/api/owners", "/api/owners/**",
                     "/oauth2/**", "/login/oauth2/**").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/auth/logout").permitAll()
                 .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
                 .anyRequest().authenticated())
-            .oauth2Login(o -> o.successHandler(successHandler))
+            .oauth2Login(o -> o.successHandler(successHandler).failureHandler(successHandler))
             .oauth2ResourceServer(rs -> rs
                 .bearerTokenResolver(bearerTokenResolver)
                 .jwt(Customizer.withDefaults()));
@@ -100,9 +105,12 @@ public class SecurityConfig {
 
     @Bean
     CorsConfigurationSource corsConfigurationSource(
-            @Value("${app.cors.allowed-origins}") String configuredOrigins) {
+            @Value("${app.cors.allowed-origins}") String configuredOrigins,
+            @Value("${app.cors.allowed-origin-patterns:}") String configuredOriginPatterns) {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOrigins(java.util.Arrays.stream(configuredOrigins.split(","))
+            .map(String::trim).filter(origin -> !origin.isEmpty()).toList());
+        config.setAllowedOriginPatterns(java.util.Arrays.stream(configuredOriginPatterns.split(","))
             .map(String::trim).filter(origin -> !origin.isEmpty()).toList());
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));

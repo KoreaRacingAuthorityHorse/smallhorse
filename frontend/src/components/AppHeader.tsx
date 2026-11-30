@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useWallet } from "@/lib/demo-wallet";
 import styles from "./AppHeader.module.css";
+import { authRequest, getCurrentUser, type AuthUser } from "@/lib/auth";
 
 // 서비스 화면 공통 헤더. 구조와 반응형 배치는 CSS Module로 격리한다.
 // "모의베팅" 메뉴는 랜딩(src/app/page.tsx)과 같은 하위 메뉴(예정 경주 예측 / 지난 경주 도전)를 쓴다.
@@ -13,9 +14,22 @@ type Section = "race-data" | "races" | "bet-upcoming" | "bet-past" | "guide" | "
 export default function AppHeader({ active }: { active?: Section }) {
   const [open, setOpen] = useState(false);
   const wallet = useWallet();
+  const [user, setUser] = useState<AuthUser | null>(null);
   const navRef = useRef<HTMLElement>(null);
   const cls = (key: Section) => (active === key ? "active" : undefined);
   const betActive = active === "bet-upcoming" || active === "bet-past";
+
+  useEffect(() => {
+    let live = true;
+    getCurrentUser().then((current) => { if (live) setUser(current); }).catch(() => { if (live) setUser(null); });
+    return () => { live = false; };
+  }, []);
+
+  const logout = async () => {
+    try { await authRequest("/api/auth/logout", { method: "POST" }); } catch { /* expired session */ }
+    setUser(null);
+    window.location.assign("/login");
+  };
 
   const closeAll = () => {
     setOpen(false);
@@ -84,10 +98,11 @@ export default function AppHeader({ active }: { active?: Section }) {
             <Link className={`${styles.navLink} ${cls("dashboard") ? styles.activeLink : ""}`} href="/dashboard" onClick={closeAll}>MY DASHBOARD</Link>
           </nav>
           <div className={styles.tools}>
-            <span className={styles.points} aria-label="보유 체험 포인트">
+            <span className={styles.points} aria-label="보유 포인트">
               <span className={styles.coin}>P</span>
-              {wallet ? wallet.balance.toLocaleString("ko-KR") : "-"} P
+              {user ? user.pointBalance.toLocaleString("ko-KR") : wallet ? wallet.balance.toLocaleString("ko-KR") : "-"} P
             </span>
+            {user ? <><Link className={styles.account} href="/dashboard">{user.nickname ?? user.name ?? "내 계정"}</Link><button className={styles.logout} type="button" onClick={logout}>로그아웃</button></> : <Link className={styles.account} href="/login">로그인</Link>}
           </div>
           <button
             className={styles.mobileToggle}
