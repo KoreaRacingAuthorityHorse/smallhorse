@@ -119,7 +119,11 @@ export async function getRaceList(status?: string, filters: { fromDate?: string;
   const query = new URLSearchParams({ page: String(filters.page ?? 0), size: String(filters.size ?? 100) });
   if (status) query.set("status", status);
   const today = new Date();
-  const dateOffset = (days: number) => { const value = new Date(today); value.setDate(value.getDate() + days); return value.toISOString().slice(0, 10); };
+  const dateOffset = (days: number) => {
+    const value = new Date(today);
+    value.setDate(value.getDate() + days);
+    return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(value);
+  };
   query.set("fromDate", filters.fromDate ?? dateOffset(-30));
   query.set("toDate", filters.toDate ?? dateOffset(30));
   if (filters.meet) query.set("meet", String(filters.meet));

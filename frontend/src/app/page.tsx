@@ -11,6 +11,7 @@ interface Race {
   type: "upcoming" | "past";
   venue: string;
   round: string;
+  raceDate: string;
   date: string;
   time: string;
   horses: number;
@@ -18,12 +19,13 @@ interface Race {
 }
 
 const venueName = (code: string) => code === "SEOUL" ? "서울" : code === "JEJU" ? "제주" : "부산경남";
-const formatDate = (value: string) => new Date(`${value}T00:00:00`).toLocaleDateString("ko-KR", { year: "numeric", month: "2-digit", day: "2-digit", weekday: "short" });
+const formatDate = (value: string) => new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit", weekday: "short" }).format(new Date(`${value}T00:00:00+09:00`));
 const todayInSeoul = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 
 export default function HomePage() {
   const router = useRouter();
   const [races, setRaces] = useState<Race[]>([]);
+  const [latestRaceDate, setLatestRaceDate] = useState<string | null>(null);
   const [raceLoading, setRaceLoading] = useState(true);
   const [raceError, setRaceError] = useState(false);
   const [raceType, setRaceType] = useState<"upcoming" | "past">("upcoming");
@@ -36,8 +38,9 @@ export default function HomePage() {
 
   useEffect(() => {
     let active = true;
-    getRaceList(undefined, { size: 100 }).then(({ races: items }) => {
-      if (active) setRaces(items.map((race) => ({ id: race.id, type: race.status === "FINISHED" || race.raceDate < todayInSeoul() ? "past" : "upcoming", venue: venueName(race.trackCode), round: String(race.raceNo).padStart(2, "0"), date: formatDate(race.raceDate), time: race.startTime, horses: race.entryCount, distance: `${race.distance.toLocaleString()}m` })));
+    getRaceList(undefined, { size: 100 }).then(({ races: items, availability }) => {
+      if (active) setLatestRaceDate(availability.latestDate);
+      if (active) setRaces(items.map((race) => ({ id: race.id, type: race.status === "SCHEDULED" && race.raceDate >= todayInSeoul() ? "upcoming" : "past", venue: venueName(race.trackCode), round: String(race.raceNo).padStart(2, "0"), raceDate: race.raceDate, date: formatDate(race.raceDate), time: race.startTime, horses: race.entryCount, distance: `${race.distance.toLocaleString()}m` })));
     }).catch(() => { if (active) setRaceError(true); }).finally(() => { if (active) setRaceLoading(false); });
     return () => { active = false; };
   }, []);
@@ -141,6 +144,10 @@ export default function HomePage() {
 
   const filteredRaces = races
     .filter((r) => r.type === raceType && (venue === "all" || r.venue === venue))
+    .sort((a, b) => {
+      const dateOrder = raceType === "upcoming" ? a.raceDate.localeCompare(b.raceDate) : b.raceDate.localeCompare(a.raceDate);
+      return dateOrder || Number(a.round) - Number(b.round);
+    })
     .slice(0, 3);
 
   const openModal = (race: Race) => router.push(race.type === "past" ? `/race-data?raceKey=${encodeURIComponent(race.id)}#race` : `/betting/upcoming/${encodeURIComponent(race.id)}`);
@@ -356,7 +363,7 @@ export default function HomePage() {
                   </article>
                 ))
               ) : (
-                <div className="no-race">선택한 조건에 해당하는 경주가 없습니다.</div>
+                <div className="no-race">{raceType === "upcoming" && latestRaceDate && latestRaceDate < todayInSeoul() ? `현재 DB의 마지막 경주 일정은 ${formatDate(latestRaceDate)}입니다. 이후 예정 경주는 아직 적재되지 않았습니다.` : "선택한 조건에 해당하는 경주가 없습니다."}</div>
               )}
             </div>
 

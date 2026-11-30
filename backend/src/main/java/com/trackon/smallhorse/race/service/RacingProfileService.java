@@ -34,7 +34,8 @@ public class RacingProfileService {
         Sort.Direction sortDirection = Sort.Direction.fromString(direction);
         Sort.Order order = new Sort.Order(sortDirection, sortField).nullsLast();
         PageRequest pageable = PageRequest.of(page, size, Sort.by(order).and(Sort.by("name").ascending()));
-        String normalizedQuery = query == null || query.isBlank() ? null : query.trim();
+        // Keep the parameter non-null so PostgreSQL/Hibernate infer it as text in LIKE predicates.
+        String normalizedQuery = query == null || query.isBlank() ? "" : query.trim();
         return switch (normalizedType) {
             case "horse" -> horses.search(normalizedQuery, meet, pageable).map(this::summary);
             case "jockey" -> jockeys.search(normalizedQuery, meet, pageable).map(this::summary);

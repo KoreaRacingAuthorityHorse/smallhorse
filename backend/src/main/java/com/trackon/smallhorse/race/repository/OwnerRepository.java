@@ -8,6 +8,6 @@ import org.springframework.data.repository.query.Param;
 import com.trackon.smallhorse.race.domain.Owner;
 
 public interface OwnerRepository extends JpaRepository<Owner, String> {
-    @Query("select o from Owner o where (:query is null or lower(o.name) like lower(concat('%', :query, '%'))) and (:meet is null or o.homeMeet = :meet)")
+    @Query("select o from Owner o where (:query = '' or lower(o.name) like lower(concat('%', :query, '%'))) and (:meet is null or o.homeMeet = :meet)")
     Page<Owner> search(@Param("query") String query, @Param("meet") Short meet, Pageable pageable);
 }
