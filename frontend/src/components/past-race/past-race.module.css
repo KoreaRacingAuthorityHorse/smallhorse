@@ -127,3 +127,8 @@
   .venues button { flex: 1; padding-inline: 4px; }
   .slip { position: static; }
 }
+
+/* 다시보기: 말풍선이 따라갈 말 고르기 */
+.followToggle { display: inline-flex; gap: 4px; padding: 4px; border-radius: 10px; background: #f3eee8; align-self: flex-start; }
+.followToggle button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 8px; background: transparent; color: #4a4340; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.followToggle button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }

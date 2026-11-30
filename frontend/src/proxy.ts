@@ -10,6 +10,8 @@ export function proxy(request: NextRequest) {
   return NextResponse.next();
 }
 
+// 지난 경주 모의베팅(/challenge/past, /betting/pastBlind/...)은 비로그인 체험으로 열어 둔다.
+// 포인트·구매 기록은 아직 브라우저(localStorage)에만 저장한다. 서버 저장이 생기면 다시 막는다.
 export const config = {
-  matcher: ["/dashboard/:path*", "/betting/:path*", "/challenge/:path*"],
+  matcher: ["/dashboard/:path*", "/betting/upcoming/:path*"],
 };

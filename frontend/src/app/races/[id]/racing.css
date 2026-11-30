@@ -499,3 +499,21 @@
 .bet-step-navigation { margin-bottom: 8px; } .bet-step-navigation button span { line-height: 1; }
 .bet-draft .bet-purchase-segments button { border-radius: 0; }
 .bet-draft .bet-purchase-segments button:first-child { border-radius: .375rem 0 0 .375rem; } .bet-draft .bet-purchase-segments button:last-child { border-radius: 0 .375rem .375rem 0; }
+
+/* 경주 조건(날씨·주로·부담 방식) */
+.bet-conditions { display: flex; flex-wrap: wrap; gap: 6px 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.bet-conditions li { padding: 4px 10px; border: 1px solid var(--line, #e6ddd4); border-radius: 999px; font-size: 13px; color: var(--ink, #2d3034); background: #fffdfa; }
+.bet-conditions li span { color: var(--muted); font-weight: 700; margin-right: 2px; }
+
+/* 블라인드 출전표: 인기·최근 5전·스타일 */
+.bet-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bet-fav { display: inline-block; padding: 3px 9px; border-radius: 999px; background: #f3eee8; color: #4a4340; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.bet-fav.is-top { background: var(--wine); color: #fffdfa; }
+.bet-form-list { display: inline-flex; gap: 3px; }
+.bet-form { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 3px; box-sizing: border-box; border-radius: 5px; background: #f3eee8; color: #4a4340; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.bet-form.is-win { background: var(--wine); color: #fffdfa; }
+.bet-form.is-place { background: var(--gold-light, #e8d4ae); color: #4a3714; }
+.bet-form.is-other { background: transparent; color: var(--muted); border: 1px dashed #cfc3b6; font-size: 10px; }
+.bet-style { display: inline-block; padding: 3px 9px; border-radius: 999px; background: #f3eee8; color: #4a4340; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.bet-delta { font-size: 12px; color: var(--muted); }
+.bet-delta.is-drop { color: #9c2f3f; }
