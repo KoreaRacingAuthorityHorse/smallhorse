@@ -76,6 +76,7 @@ export default function RaceBettingClient({ race, entries, tableEntries, raceKin
   const [pendingItem, setPendingItem] = useState<BetSlipItem | null>(null);
   const [slipError, setSlipError] = useState<string | null>(null);
   const [purchaseRefresh, setPurchaseRefresh] = useState(0);
+  const [recentPurchaseIds, setRecentPurchaseIds] = useState<string[]>([]);
   const user = useAuth();
 
   useEffect(() => {
@@ -160,6 +161,7 @@ export default function RaceBettingClient({ race, entries, tableEntries, raceKin
           onBalanceChanged={() => setPurchaseRefresh((value) => value + 1)}
           onRemove={(id) => save(draft, slip.filter((item) => item.id !== id))}
           onPurchased={(purchase) => {
+            setRecentPurchaseIds([purchase.id]);
             const purchasedIds = new Set(purchase.items?.map((item) => item.id));
             save(draft, slip.filter((item) => !purchasedIds.has(item.id)));
           }} />}
@@ -171,7 +173,7 @@ export default function RaceBettingClient({ race, entries, tableEntries, raceKin
     {raceKind === "upcoming" && tableEntries
       ? <UpcomingHorseInformationDialog open={horseInfoOpen} entries={tableEntries} horseEntries={entries} selected={selectedHorses} onToggle={toggleHorse} onClose={() => setHorseInfoOpen(false)} />
       : <HorseInfoDialog open={horseInfoOpen} entries={entries} selected={selectedHorses} showHorseNames={false} onToggle={toggleHorse} onClose={() => setHorseInfoOpen(false)} />}
-    {raceKind === "upcoming" && !testOnly && <RaceTicketsFloating key={`${user?.id ?? "anonymous"}:${race.id}`} raceId={race.id} userId={user?.id ?? null} refreshKey={purchaseRefresh} openKey={purchaseRefresh} />}
+    {raceKind === "upcoming" && !testOnly && <RaceTicketsFloating key={`${user?.id ?? "anonymous"}:${race.id}`} raceId={race.id} userId={user?.id ?? null} refreshKey={purchaseRefresh} openKey={purchaseRefresh} recentPurchaseIds={recentPurchaseIds} />}
     <SlipDialog open={!!pendingItem} title="중복 조합 추가 확인" onClose={() => setPendingItem(null)}>
       {pending && <><p>기존 슬립과 겹치는 {pending.duplicates.length}조합 · 추가 중복 금액 {pending.duplicateStake.toLocaleString()}P</p>
         <p>이번 추가 {pending.addedStake.toLocaleString()}P · 추가 후 총액 {pending.totalStake.toLocaleString()}P</p>
