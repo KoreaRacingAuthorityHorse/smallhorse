@@ -4,6 +4,35 @@ import type { BetPurchase, BetSlipItem } from "@/types/racing";
 
 const apiBase = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "http://localhost:8080";
 
+export type PurchaseQuery = {
+  page?: number; size?: number; from?: string; to?: string; meetCode?: number;
+  betType?: string; resultStatus?: "ALL" | "PENDING" | "HIT" | "MISS";
+  settlementStatus?: "ALL" | "PENDING" | "COMPLETED";
+  sort?: "RECENT" | "OLDEST" | "AMOUNT";
+};
+
+export async function getServerPurchases(query: PurchaseQuery = {}, signal?: AbortSignal) {
+  const params = new URLSearchParams();
+  Object.entries(query).forEach(([key, value]) => { if (value !== undefined) params.set(key, String(value)); });
+  const response = await fetch(`${apiBase}/api/bet-purchases?${params}`, { credentials: "include", cache: "no-store", signal });
+  if (!response.ok) throw new Error("구매 내역을 불러오지 못했습니다.");
+  return response.json();
+}
+
+export async function getServerPurchaseSummary(query: Omit<PurchaseQuery, "page" | "size" | "sort"> = {}, signal?: AbortSignal) {
+  const params = new URLSearchParams();
+  Object.entries(query).forEach(([key, value]) => { if (value !== undefined) params.set(key, String(value)); });
+  const response = await fetch(`${apiBase}/api/bet-purchases/summary?${params}`, { credentials: "include", cache: "no-store", signal });
+  if (!response.ok) throw new Error("구매 요약을 불러오지 못했습니다.");
+  return response.json();
+}
+
+export async function getServerPurchaseDetail(purchaseId: string, signal?: AbortSignal) {
+  const response = await fetch(`${apiBase}/api/bet-purchases/${encodeURIComponent(purchaseId)}`, { credentials: "include", cache: "no-store", signal });
+  if (!response.ok) throw new Error("구매 상세를 불러오지 못했습니다.");
+  return response.json();
+}
+
 export async function createServerPurchase(raceId: string, items: BetSlipItem[], requestId: string): Promise<{ purchase: BetPurchase; balance: number }> {
   const lines = items.flatMap((item) => item.combinations.map((line) => ({
     lineId: line.lineId,

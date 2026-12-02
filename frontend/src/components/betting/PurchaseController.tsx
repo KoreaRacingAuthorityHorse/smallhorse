@@ -20,7 +20,6 @@ export default function PurchaseController({ race, entries, items, onRemove, onP
   const updatePointBalance = useUpdatePointBalance();
   const [request, setRequest] = useState<{ id: string; items: BetSlipItem[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [completed, setCompleted] = useState<BetPurchase | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const slipRace = { raceKind: race.raceKind, raceId: race.id };
@@ -38,7 +37,6 @@ export default function PurchaseController({ race, entries, items, onRemove, onP
       if (!user) throw new Error("로그인 후 구매할 수 있습니다.");
       const { purchase, balance } = await createServerPurchase(race.id, request.items, request.id);
       updatePointBalance(balance);
-      setCompleted(purchase);
       setRequest(null);
       setError(null);
       onPurchased(purchase);
@@ -55,7 +53,6 @@ export default function PurchaseController({ race, entries, items, onRemove, onP
     <BetSlip race={slipRace} items={current} onRemove={onRemove}
       onPurchase={() => { setError(null); setRequest((previous) => previous ?? { id: crypto.randomUUID(), items: structuredClone(current) }); }}
       isInvalid={(item) => !user || !!validateSlipPurchase(race, entries, [item], user?.pointBalance ?? 0)} />
-    {completed && <p className="bet-purchase-complete" role="status">구매 접수 완료 · {points(completed.totalStake)} · {completed.raceKind === "upcoming" ? "결과 대기" : "결과 확인 준비"}<br />구매 ID: {completed.id}</p>}
     <SlipDialog open={!!request} title="구매 확인" onClose={() => { if (!submittingRef.current) setRequest(null); }} className="bet-purchase-dialog">
       {request && <>
         <section className="bet-purchase-summary" aria-label="구매 요약">

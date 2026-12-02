@@ -1,6 +1,7 @@
 package com.trackon.smallhorse.betting;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 
 import jakarta.validation.Valid;
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 
 import tools.jackson.core.JacksonException;
@@ -97,43 +99,140 @@ public class PurchaseController {
         return new PurchaseResponse(id, request.raceId(), total, Instant.now(), balance, request.lines(), "PENDING");
     }
 
-    @GetMapping("/{purchaseId}")
-    public PurchaseResponse detail(@AuthenticationPrincipal Jwt jwt, @PathVariable String purchaseId) {
+    @GetMapping("/summary")
+    public PurchaseSummary summary(@AuthenticationPrincipal Jwt jwt,
+                                   @RequestParam(required = false) Long raceId,
+                                   @RequestParam(required = false) LocalDate from,
+                                   @RequestParam(required = false) LocalDate to,
+                                   @RequestParam(required = false) Integer meetCode,
+                                   @RequestParam(required = false) String betType,
+                                   @RequestParam(defaultValue = "ALL") String resultStatus,
+                                   @RequestParam(defaultValue = "ALL") String settlementStatus) {
         long userId = userId(jwt);
-        Existing row = jdbc.sql("select x.purchase_id, x.race_id, x.total_stake, x.created_at as confirmed_at, cast(x.payload as text) as lines, x.request_hash, p.point_balance from racing.bet_purchase x join racing.users p on p.id=x.user_id where x.user_id=:user and x.purchase_id=cast(:id as uuid)")
+        if (raceId != null && raceId < 1) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "경주 ID를 확인해 주세요.");
+        PurchaseFilters filters = validateFilters(from, to, meetCode, betType, resultStatus, settlementStatus);
+        String where = filters.sql();
+        if (raceId != null) where += " and p.race_id=:raceId";
+        var query = jdbc.sql("""
+                select coalesce(sum(p.total_stake), 0) as total_stake,
+                       count(*) filter (where p.status <> 'SETTLED') as pending_settlement_count,
+                       count(*) filter (where r.is_final) as finalized_race_count,
+                       count(*) as purchase_count,
+                       coalesce(sum(jsonb_array_length(p.payload->'lines')), 0) as ticket_count
+                from racing.bet_purchase p join racing.race r on r.race_id = p.race_id
+                join racing.racecourse c on c.meet_code=r.meet_code
+                where p.user_id=:user
+                """ + where)
+                .param("user", userId);
+        filters.bind(query);
+        if (raceId != null) query.param("raceId", raceId);
+        return query.query((rs, row) -> new PurchaseSummary(raceId, rs.getLong("purchase_count"), rs.getLong("ticket_count"), rs.getLong("total_stake"),
+                rs.getLong("pending_settlement_count"), null, null,
+                rs.getLong("finalized_race_count"))).single();
+    }
+
+    @GetMapping("/{purchaseId}")
+    public PurchaseDetail detail(@AuthenticationPrincipal Jwt jwt, @PathVariable String purchaseId) {
+        long userId = userId(jwt);
+        Existing row = jdbc.sql("select x.purchase_id, x.race_id, x.total_stake, x.created_at as confirmed_at, cast(x.payload as text) as lines, x.request_hash, p.point_balance, r.race_date, r.race_no, r.meet_code, c.name as meet_name, r.status as race_status, r.is_final, x.status as purchase_status from racing.bet_purchase x join racing.users p on p.id=x.user_id join racing.race r on r.race_id=x.race_id join racing.racecourse c on c.meet_code=r.meet_code where x.user_id=:user and x.purchase_id=cast(:id as uuid)")
                 .param("user", userId).param("id", purchaseId)
-                .query((rs, n) -> new Existing(rs.getObject("purchase_id", java.util.UUID.class).toString(), rs.getLong("race_id"), rs.getLong("total_stake"), rs.getTimestamp("confirmed_at").toInstant(), rs.getString("lines"), rs.getString("request_hash"), rs.getLong("point_balance")))
+                .query((rs, n) -> new Existing(rs.getObject("purchase_id", java.util.UUID.class).toString(), rs.getLong("race_id"), rs.getLong("total_stake"), rs.getTimestamp("confirmed_at").toInstant(), rs.getString("lines"), rs.getString("request_hash"), rs.getLong("point_balance"), rs.getString("race_date"), rs.getInt("race_no"), rs.getInt("meet_code"), rs.getString("meet_name"), rs.getString("race_status"), rs.getBoolean("is_final") ? "FINAL" : "PENDING", rs.getString("purchase_status")))
                 .optional().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        return row.response(row.balance(), json);
+        return row.detail(row.balance(), json);
     }
 
     @GetMapping
-    public List<PurchaseResponse> history(@AuthenticationPrincipal Jwt jwt,
+    public PurchasePage history(@AuthenticationPrincipal Jwt jwt,
                                           @RequestParam(required = false) Long raceId,
                                           @RequestParam(defaultValue = "0") int page,
-                                          @RequestParam(defaultValue = "20") int size) {
+                                          @RequestParam(defaultValue = "20") int size,
+                                          @RequestParam(required = false) LocalDate from,
+                                          @RequestParam(required = false) LocalDate to,
+                                          @RequestParam(required = false) Integer meetCode,
+                                          @RequestParam(required = false) String betType,
+                                          @RequestParam(defaultValue = "ALL") String resultStatus,
+                                          @RequestParam(defaultValue = "ALL") String settlementStatus,
+                                          @RequestParam(defaultValue = "RECENT") String sort) {
         long userId = userId(jwt);
         if (page < 0 || size < 1 || size > 100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "페이지 범위를 확인해 주세요.");
         if (raceId != null && raceId < 1) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "경주 ID를 확인해 주세요.");
+        PurchaseFilters filters = validateFilters(from, to, meetCode, betType, resultStatus, settlementStatus);
+        String order = switch (sort) {
+            case "RECENT" -> "p.created_at desc, p.purchase_id desc";
+            case "OLDEST" -> "p.created_at asc, p.purchase_id asc";
+            case "AMOUNT" -> "p.total_stake desc, p.created_at desc, p.purchase_id desc";
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "정렬 조건을 확인해 주세요.");
+        };
         long balance = users.findById(userId).map(User::getPointBalance)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
-        String filter = raceId == null ? "" : " and race_id=:raceId";
-        var query = jdbc.sql("select purchase_id, race_id, total_stake, created_at as confirmed_at, cast(payload as text) as lines, request_hash from racing.bet_purchase where user_id=:user" + filter + " order by created_at desc limit :limit offset :offset")
+        String raceFilter = raceId == null ? "" : " and p.race_id=:raceId";
+        String fromFilter = filters.sql();
+        String fromSql = " from racing.bet_purchase p join racing.race r on r.race_id=p.race_id join racing.racecourse c on c.meet_code=r.meet_code where p.user_id=:user" + raceFilter + fromFilter;
+        var countQuery = jdbc.sql("select count(*)" + fromSql).param("user", userId);
+        filters.bind(countQuery);
+        if (raceId != null) countQuery.param("raceId", raceId);
+        long total = countQuery.query(Long.class).single();
+        var query = jdbc.sql("""
+                select p.purchase_id, p.race_id, p.total_stake, p.created_at as confirmed_at,
+                       p.status as purchase_status, p.bet_kind, r.race_date, r.race_no, r.meet_code,
+                       c.name as meet_name, r.status as race_status, r.is_final,
+                       (select count(*) from jsonb_array_elements(p.payload->'lines') as line_items(line_json)) as line_count,
+                       (select string_agg(x.bet_type, ', ' order by x.bet_type) from (
+                           select distinct cast(line_json as jsonb)->>'betType' as bet_type
+                           from jsonb_array_elements(p.payload->'lines') as line_items(line_json)
+                       ) x) as bet_types,
+                       (select left(string_agg(x.description, ' · ' order by x.line_no), 180) from (
+                           select (cast(item.line_json as jsonb)->>'betType') || ': ' || (
+                               select string_agg(coalesce((cast(selection.sel as jsonb)->>'position') || '착 ', '') || (cast(selection.sel as jsonb)->>'horseNo') || '번', ', ' order by selection.ord)
+                               from jsonb_array_elements(cast(item.line_json as jsonb)->'selections') with ordinality as selection(sel, ord)
+                           ) as description, item.line_no
+                           from jsonb_array_elements(p.payload->'lines') with ordinality as item(line_json, line_no)
+                           order by item.line_no limit 3
+                       ) x) as combination_summary
+                """ + fromSql + " order by " + order + " limit :limit offset :offset")
                 .param("user", userId).param("limit", size).param("offset", (long) page * size);
         if (raceId != null) query.param("raceId", raceId);
-        List<Existing> rows = query
-                .query((rs, row) -> new Existing(rs.getObject("purchase_id", java.util.UUID.class).toString(), rs.getLong("race_id"), rs.getLong("total_stake"), rs.getTimestamp("confirmed_at").toInstant(), rs.getString("lines"), rs.getString("request_hash"), balance))
+        filters.bind(query);
+        List<PurchaseListItem> rows = query
+                .query((rs, row) -> new PurchaseListItem(rs.getObject("purchase_id", java.util.UUID.class).toString(),
+                        rs.getLong("race_id"), rs.getString("race_date"), rs.getInt("race_no"), rs.getInt("meet_code"),
+                        rs.getString("meet_name"), rs.getTimestamp("confirmed_at").toInstant(), rs.getString("race_status"),
+                        rs.getBoolean("is_final") ? "FINAL" : "PENDING", rs.getString("purchase_status"),
+                        rs.getString("bet_kind"), rs.getString("bet_types"), rs.getString("combination_summary"),
+                        rs.getLong("line_count"), rs.getLong("total_stake"),
+                        "PENDING", "SETTLED".equals(rs.getString("purchase_status")) ? "COMPLETED" : "PENDING", null))
                 .list();
-        return rows.stream().map(row -> row.response(balance, json)).toList();
+        return new PurchasePage(rows, page, size, total, (int) Math.ceil((double) total / size));
     }
 
-    @GetMapping("/summary")
-    public PurchaseSummary summary(@AuthenticationPrincipal Jwt jwt, @RequestParam long raceId) {
-        long userId = userId(jwt);
-        if (raceId < 1) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "경주 ID를 확인해 주세요.");
-        return jdbc.sql("select count(*) as purchase_count, coalesce(sum(jsonb_array_length(payload->'lines')), 0) as ticket_count from racing.bet_purchase where user_id=:user and race_id=:raceId")
-                .param("user", userId).param("raceId", raceId)
-                .query((rs, row) -> new PurchaseSummary(raceId, rs.getLong("purchase_count"), rs.getLong("ticket_count"))).single();
+    private PurchaseFilters validateFilters(LocalDate from, LocalDate to, Integer meetCode, String betType,
+                                            String resultStatus, String settlementStatus) {
+        if (from != null && to != null && from.isAfter(to)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "조회 기간을 확인해 주세요.");
+        if (meetCode != null && !List.of(1, 2, 3).contains(meetCode)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "경마장을 확인해 주세요.");
+        if (betType != null && !List.of("WIN", "PLACE", "QUINELLA", "EXACTA", "QUINELLA_PLACE", "TRIO", "TRIFECTA").contains(betType)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "승식을 확인해 주세요.");
+        if (!List.of("ALL", "PENDING", "HIT", "MISS").contains(resultStatus) || !List.of("ALL", "PENDING", "COMPLETED").contains(settlementStatus)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "결과 필터를 확인해 주세요.");
+        return new PurchaseFilters(from, to, meetCode, betType, resultStatus, settlementStatus);
+    }
+
+    private record PurchaseFilters(LocalDate from, LocalDate to, Integer meetCode, String betType, String resultStatus, String settlementStatus) {
+        String sql() {
+            StringBuilder sql = new StringBuilder();
+            if (from != null) sql.append(" and p.created_at >= :fromDate");
+            if (to != null) sql.append(" and p.created_at < :toDate");
+            if (meetCode != null) sql.append(" and r.meet_code = :meetCode");
+            if (betType != null) sql.append(" and exists (select 1 from jsonb_array_elements(p.payload->'lines') elem where elem->>'betType' = :betType)");
+            if ("PENDING".equals(resultStatus)) sql.append(" and not r.is_final");
+            // 결과 판정·정산 내역이 구매 테이블에 없으므로 근거 없는 hit/miss/completed 판정은 노출하지 않는다.
+            if ("HIT".equals(resultStatus) || "MISS".equals(resultStatus) || "COMPLETED".equals(settlementStatus)) sql.append(" and false");
+            if ("PENDING".equals(settlementStatus)) sql.append(" and p.status <> 'SETTLED'");
+            return sql.toString();
+        }
+        void bind(org.springframework.jdbc.core.simple.JdbcClient.StatementSpec query) {
+            if (from != null) query.param("fromDate", from.atStartOfDay(java.time.ZoneId.of("Asia/Seoul")).toInstant());
+            if (to != null) query.param("toDate", to.plusDays(1).atStartOfDay(java.time.ZoneId.of("Asia/Seoul")).toInstant());
+            if (meetCode != null) query.param("meetCode", meetCode);
+            if (betType != null) query.param("betType", betType);
+        }
     }
 
     private void validateLines(List<Line> lines) {
@@ -158,11 +257,23 @@ public class PurchaseController {
     public record Selection(@Positive int horseNo, Integer position) {}
     public enum RaceKind { UPCOMING }
     public record PurchaseResponse(String id, long raceId, long totalStake, Instant confirmedAt, long balance, List<Line> lines, String resultStatus) {}
-    public record PurchaseSummary(long raceId, long purchaseCount, long ticketCount) {}
+    public record PurchaseDetail(String id, long raceId, String raceDate, int raceNo, int meetCode, String meetName,
+                                 Instant confirmedAt, long totalStake, long combinationCount, List<Line> lines,
+                                 String raceStatus, String raceResultStatus, String betResultStatus,
+                                 String settlementStatus, Long payoutAmount, long balance) {}
+    public record PurchaseListItem(String id, long raceId, String raceDate, int raceNo, int meetCode, String meetName,
+                                   Instant confirmedAt, String raceStatus, String raceResultStatus, String purchaseStatus,
+                                   String betKind, String betTypes, String combinationSummary, long combinationCount,
+                                   long totalStake, String betResultStatus, String settlementStatus, Long payoutAmount) {}
+    public record PurchasePage(List<PurchaseListItem> items, int page, int size, long totalElements, int totalPages) {}
+    public record PurchaseSummary(Long raceId, long purchaseCount, long ticketCount, long totalStake, long pendingSettlementCount, Long hitPurchaseCount,
+                                  Long completedPayoutAmount, long finalizedRaceCount) {}
     private record RaceState(String status, Instant start, String raceKey) {}
     private record EntryState(int horseNo, String status) {}
-    private record Existing(String id, long raceId, long totalStake, Instant confirmedAt, String lines, String requestHash, long balance) {
-        Existing(String id, long raceId, long totalStake, Instant confirmedAt, String lines, String requestHash) { this(id, raceId, totalStake, confirmedAt, lines, requestHash, 0); }
+    private record Existing(String id, long raceId, long totalStake, Instant confirmedAt, String lines, String requestHash, long balance,
+                            String raceDate, int raceNo, int meetCode, String meetName, String raceStatus, String raceResultStatus, String purchaseStatus) {
+        Existing(String id, long raceId, long totalStake, Instant confirmedAt, String lines, String requestHash) { this(id, raceId, totalStake, confirmedAt, lines, requestHash, 0, null, 0, 0, null, null, null, null); }
+        Existing(String id, long raceId, long totalStake, Instant confirmedAt, String lines, String requestHash, long balance) { this(id, raceId, totalStake, confirmedAt, lines, requestHash, balance, null, 0, 0, null, null, null, null); }
         PurchaseResponse response(long currentBalance, ObjectMapper mapper) {
             try {
                 JsonNode payload = mapper.readTree(lines);
@@ -172,6 +283,12 @@ public class PurchaseController {
                 return new PurchaseResponse(id, raceId, totalStake, confirmedAt, currentBalance, parsedLines, "PENDING");
             }
             catch (Exception e) { throw new IllegalStateException("구매 라인을 읽을 수 없습니다.", e); }
+        }
+        PurchaseDetail detail(long currentBalance, ObjectMapper mapper) {
+            PurchaseResponse base = response(currentBalance, mapper);
+            return new PurchaseDetail(id, raceId, raceDate, raceNo, meetCode, meetName, confirmedAt, totalStake,
+                    base.lines().size(), base.lines(), raceStatus, raceResultStatus,
+                    "PENDING", "SETTLED".equals(purchaseStatus) ? "COMPLETED" : "PENDING", null, currentBalance);
         }
     }
 }

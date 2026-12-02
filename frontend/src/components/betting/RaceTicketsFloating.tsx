@@ -6,9 +6,12 @@ import styles from "./RaceTicketsFloating.module.css";
 
 type PurchaseLine = { lineId: string; betType: string; selections: { horseNo: number; position: number | null }[]; unitStake: number };
 type Purchase = { id: string; raceId: number; totalStake: number; confirmedAt: string; lines: PurchaseLine[]; resultStatus: string };
-type Summary = { raceId: number; purchaseCount: number; ticketCount: number };
+type PurchaseListItem = { id: string; raceId: number; totalStake: number; confirmedAt: string; combinationCount: number };
+type PurchasePage = { items: PurchaseListItem[] };
+type Summary = { raceId: number | null; purchaseCount: number; ticketCount: number };
 
-const API = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "http://localhost:8080";
+// 같은 출처의 Next rewrite를 사용해 로그인 쿠키를 안정적으로 백엔드에 전달한다.
+const API = "";
 const names: Record<string, string> = { WIN: "단승", PLACE: "연승", QUINELLA: "복승", EXACTA: "쌍승", QUINELLA_PLACE: "복연승", TRIO: "삼복승", TRIFECTA: "삼쌍승" };
 const formatPoints = (value: number) => `${value.toLocaleString("ko-KR")}P`;
 
@@ -67,9 +70,15 @@ function RaceTicketsFloatingInstance({ raceId, userId, refreshKey, openKey = 0, 
     try {
       const response = await fetch(`${API}/api/bet-purchases?raceId=${encodeURIComponent(raceId)}&page=0&size=100`, { credentials: "include", cache: "no-store" });
       if (!response.ok) throw new Error("구매 내역을 불러오지 못했습니다.");
-      const rows = await response.json() as Purchase[];
+      const result = await response.json() as PurchasePage;
       if (activeKey.current !== keyAtStart) return;
-      setPurchases(rows);
+      const details = await Promise.all(result.items.map(async (item) => {
+        const detailResponse = await fetch(`${API}/api/bet-purchases/${encodeURIComponent(item.id)}`, { credentials: "include", cache: "no-store" });
+        if (!detailResponse.ok) throw new Error("구매 상세를 불러오지 못했습니다.");
+        return detailResponse.json() as Promise<Purchase>;
+      }));
+      if (activeKey.current !== keyAtStart) return;
+      setPurchases(details);
       setListState("ready");
     } catch {
       if (activeKey.current === keyAtStart) setListState("error");
