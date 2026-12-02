@@ -220,8 +220,9 @@ export function validateStake(unitStake: number, combinationCount: number, point
   return null;
 }
 
-export function validatePurchase(race: Pick<Race, "id" | "status">, entries: readonly RaceEntry[], combinations: readonly BetCombination[], balance: number, approvedDuplicateLineIds: ReadonlySet<string> = new Set()): string | null {
-  if (race.status !== "OPEN") return "현재 구매할 수 없는 경주입니다.";
+export function validatePurchase(race: Pick<Race, "id" | "status"> & { raceKind?: "upcoming" | "pastBlind" }, entries: readonly RaceEntry[], combinations: readonly BetCombination[], balance: number, approvedDuplicateLineIds: ReadonlySet<string> = new Set()): string | null {
+  const purchasable = race.status === "OPEN" || (race.raceKind === "upcoming" && race.status === "SCHEDULED");
+  if (!purchasable) return "현재 구매할 수 없는 경주입니다.";
   if (!combinations.length) return "조합을 하나 이상 선택해 주세요.";
   if (combinations.length > MAX_COMBINATIONS) return `조합은 ${MAX_COMBINATIONS}개까지 만들 수 있습니다.`;
   const seen = new Set<string>();

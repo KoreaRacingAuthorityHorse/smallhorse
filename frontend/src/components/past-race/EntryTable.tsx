@@ -22,10 +22,14 @@ export default function EntryTable({
   entries,
   selected,
   onToggle,
+  horseNames,
+  upcoming = false,
 }: {
   entries: BlindEntry[];
   selected: number[];
   onToggle: (no: number) => void;
+  horseNames?: Record<number, { name: string; jockey: string }>;
+  upcoming?: boolean;
 }) {
   return (
     <div className={styles.tableWrap}>
@@ -33,9 +37,15 @@ export default function EntryTable({
         <thead>
           <tr>
             <th>번호</th>
-            <th><Term term="인기">인기</Term></th>
-            <th className={styles.r}><Term term="단승배당">단승</Term></th>
-            <th className={styles.r}><Term term="연승배당">연승</Term></th>
+            {upcoming ? (
+              <><th>마명</th><th>기수명</th></>
+            ) : (
+              <>
+                <th><Term term="인기">인기</Term></th>
+                <th className={styles.r}><Term term="단승배당">단승</Term></th>
+                <th className={styles.r}><Term term="연승배당">연승</Term></th>
+              </>
+            )}
             <th>성별·나이</th>
             <th className={styles.r}><Term term="레이팅">레이팅</Term></th>
             <th className={styles.r}><Term term="부담중량">부담중량</Term></th>
@@ -65,15 +75,24 @@ export default function EntryTable({
                 aria-selected={isSel}
               >
                 <td><span className={styles.saddle} style={saddleStyle(e.no)}>{e.no}</span></td>
-                <td>
-                  {e.scratched ? (
-                    <span className={styles.bad}>출전취소</span>
-                  ) : (
-                    <span className={e.favRank === 1 ? styles.fav1 : styles.muted}>{e.favRank}위</span>
-                  )}
-                </td>
-                <td className={`${styles.r} ${styles.num}`}>{e.winOdds?.toFixed(1) ?? "-"}</td>
-                <td className={`${styles.r} ${styles.num}`}>{e.placeOdds?.toFixed(1) ?? "-"}</td>
+                {upcoming ? (
+                  <>
+                    <td>{horseNames?.[e.no]?.name ?? "-"}</td>
+                    <td>{horseNames?.[e.no]?.jockey ?? "-"}</td>
+                  </>
+                ) : (
+                  <>
+                    <td>
+                      {e.scratched ? (
+                        <span className={styles.bad}>출전취소</span>
+                      ) : (
+                        <span className={e.favRank === 1 ? styles.fav1 : styles.muted}>{e.favRank}위</span>
+                      )}
+                    </td>
+                    <td className={`${styles.r} ${styles.num}`}>{e.winOdds?.toFixed(1) ?? "-"}</td>
+                    <td className={`${styles.r} ${styles.num}`}>{e.placeOdds?.toFixed(1) ?? "-"}</td>
+                  </>
+                )}
                 <td>
                   {e.sex} {e.age ?? ""}세 <span className={styles.muted}>{e.origin}</span>
                 </td>

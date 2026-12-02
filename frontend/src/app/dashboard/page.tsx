@@ -6,6 +6,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { DEFAULT_BALANCE, resetWallet, setWalletTask, useWallet } from "@/lib/demo-wallet";
 import AppHeader from "@/components/AppHeader";
+import { getAllUpcomingRaces, type UpcomingRaceListItem } from "@/lib/upcoming-races";
 
 type Race = { id: string; date: string; day: string; venue: string; number: number; time: string; distance: string; horses: number; level: string; image: string; past?: boolean };
 type RecordItem = { day: string; name: string; kind: string; pick: string; result: string; amount: number };
@@ -27,7 +28,6 @@ const races: Race[] = [
   { id: "p2", date: "2026-10-24", day: "10.24 (토)", venue: "부경", number: 6, time: "15:20", distance: "1,200m", horses: 11, level: "국6등급", image: "race-a.jpg", past: true },
   { id: "p3", date: "2026-10-24", day: "10.24 (토)", venue: "제주", number: 3, time: "12:40", distance: "1,000m", horses: 10, level: "제주마", image: "race-b.jpg", past: true },
 ];
-const tabs = [["2026-10-30", "10.30 (금)"], ["2026-10-31", "10.31 (토)"], ["2026-11-01", "11.01 (일)"], ["2026-11-06", "11.06 (금)"]];
 const sampleRecords: RecordItem[] = [{ day: "10.25", name: "서울 05R", kind: "복승", pick: "3 - 7", result: "적중", amount: 5000 }, { day: "10.25", name: "부경 06R", kind: "단승", pick: "1", result: "미적중", amount: -1000 }, { day: "10.24", name: "제주 03R", kind: "연승", pick: "2", result: "적중", amount: 8200 }];
 
 function RaceCard({ race, onBet, onInfo }: { race: Race; onBet: () => void; onInfo: () => void }) {
@@ -36,7 +36,6 @@ function RaceCard({ race, onBet, onInfo }: { race: Race; onBet: () => void; onIn
 
 export default function DashboardPage() {
   const router = useRouter();
-  const [date, setDate] = useState("2026-10-30");
   const wallet = useWallet();
   const balance = wallet?.balance ?? DEFAULT_BALANCE;
   const records = wallet?.records ?? [];
@@ -44,6 +43,9 @@ export default function DashboardPage() {
   const [toast, setToast] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeRace, setActiveRace] = useState<Race | null>(null);
+  const [dbUpcoming, setDbUpcoming] = useState<UpcomingRaceListItem[]>([]);
+  const [raceLoadState, setRaceLoadState] = useState<"loading" | "ready" | "error">("loading");
+  const [showAllUpcoming, setShowAllUpcoming] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const notify = (message: string) => { setToast(message); window.setTimeout(() => setToast(""), 3500); };
   useEffect(() => {
@@ -52,9 +54,25 @@ export default function DashboardPage() {
     if (activeRace && !dialog.open) dialog.showModal();
     if (!activeRace && dialog.open) dialog.close();
   }, [activeRace]);
-  const upcoming = useMemo(() => races.filter((race) => race.date === date && !race.past), [date]);
+  useEffect(() => {
+    const controller = new AbortController();
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    getAllUpcomingRaces(today, controller.signal)
+      .then((races) => {
+        if (controller.signal.aborted) return;
+        setDbUpcoming(races);
+        setRaceLoadState("ready");
+      })
+      .catch(() => { if (!controller.signal.aborted) setRaceLoadState("error"); });
+    return () => controller.abort();
+  }, []);
+  const upcoming = useMemo(() => dbUpcoming.map(({ race }) => ({
+    id: race.id, date: race.raceDate, day: race.raceDate, venue: race.venueName ?? race.trackCode,
+    number: race.raceNo, time: race.startTime, distance: `${race.distance.toLocaleString()}m`,
+    horses: race.entryCount, level: race.className, image: race.image,
+  })), [dbUpcoming]);
+  const visibleUpcoming = showAllUpcoming ? upcoming : upcoming.slice(0, 6);
   const toggleTask = (index: number) => { try { setWalletTask(index, !tasks[index]); } catch { notify("저장할 수 없습니다."); } };
-  const openInfo = (race: Race) => setActiveRace(race);
   const resetDemo = () => {
     if (!window.confirm("이 브라우저에 저장된 데모 기록과 포인트를 초기화하시겠습니까?")) return;
     try { resetWallet(); } catch { return notify("초기화할 수 없습니다."); }
@@ -65,7 +83,7 @@ export default function DashboardPage() {
     <AppHeader active="dashboard" />
     <main><section className="dash-hero"><div className="container dash-hero-inner"><div><div className="eyebrow">YOUR RACING JOURNAL　/　DEMO DASHBOARD</div><h1>안녕하세요,<br /><em>오늘의 경주를 확인해보세요.</em></h1><p>경주를 살피고, 결과를 예측하며, 가상 포인트로 기록을 쌓아보세요.<br />이 화면은 샘플 계정 데이터를 사용하는 대시보드 체험판입니다.</p></div><span className="badge gold">DEMO ACCOUNT</span></div></section>
       <div className="container dashboard"><section className="kpi-grid" aria-label="대시보드 요약">{[["보유 포인트", `${balance.toLocaleString()} P`, "체험용 초기 포인트 · 실제 적립 아님", "◎"], ["이번 주 도전", `${3 + records.length} / 5`, "샘플 예측 기록 기준", "▦"], ["예측 적중률", "42.1%", "샘플 기록 · 최근 10회 기준", "▥"], ["현재 랭킹", "124위", "샘플 랭킹 · 실제 순위 아님", "♕"]].map(([label, value, caption, icon]) => <article className="kpi" key={label}><div className="kpi-label">{label}<span className="kpi-icon">{icon}</span></div><div className={`kpi-value ${label === "보유 포인트" ? "" : "neutral"}`}>{value}</div><div className="kpi-caption">{caption}</div></article>)}</section>
-        <div className="dashboard-layout"><div className="dashboard-main"><section className="panel" id="upcoming"><div className="panel-title"><div><h2>예정된 경주</h2><p>관심 있는 경주의 정보를 보고 나만의 예측을 선택하세요.</p></div><span className="badge up">예시 일정</span></div><div className="dash-date-tabs" role="group" aria-label="날짜 선택">{tabs.map(([value, label]) => <button key={value} className={date === value ? "active" : ""} aria-pressed={date === value} onClick={() => setDate(value)}>{label}</button>)}</div><div className="race-grid">{upcoming.length ? upcoming.map((race) => <RaceCard key={race.id} race={race} onBet={() => router.push(`/betting/upcoming/${race.id}`)} onInfo={() => openInfo(race)} />) : <div className="empty-state">선택한 날짜의 샘플 경주가 없습니다.</div>}</div><p className="race-note">* 예정 경주 및 출전 정보는 연동되지 않은 샘플입니다. 결과가 실시간으로 갱신되지 않습니다.</p></section>
+        <div className="dashboard-layout"><div className="dashboard-main"><section className="panel" id="upcoming"><div className="panel-title"><div><h2>예정된 경주</h2><p>가까운 경주부터 순서대로 보여드립니다.</p></div><span className="badge up">실제 DB 일정 · {upcoming.length}경주</span></div><div className="race-grid">{upcoming.length ? visibleUpcoming.map((race) => <RaceCard key={race.id} race={race} onBet={() => router.push(`/betting/upcoming/${race.id}`)} onInfo={() => router.push(`/betting/upcoming/${race.id}`)} />) : <div className="empty-state">{raceLoadState === "loading" ? "실제 예정 경주를 불러오는 중입니다." : raceLoadState === "error" ? "예정 경주를 불러오지 못했습니다. API 연결을 확인해 주세요." : "예정된 경주가 없습니다."}</div>}</div>{upcoming.length > 6 && <button className="btn border" type="button" onClick={() => setShowAllUpcoming((value) => !value)}>{showAllUpcoming ? "접기" : `더보기 (${upcoming.length - 6}경주)`}</button>}<p className="race-note">* 경주 일정과 출전마는 실제 DB에서 조회합니다.</p></section>
           <section className="panel" id="past"><div className="panel-title"><div><h2>지난 경주 연습</h2><p>실제 지난 경주를 선택하고 출전표와 결과 자료로 모의 베팅을 진행합니다.</p></div><span className="badge past">복기 모드</span></div><div className="past-grid">{races.filter((race) => race.past).map((race) => <article className="past-mini" key={race.id}><div className="past-mini-top"><Image src={`/assets/${race.image}`} alt="경주 장면" width={81} height={66} /><div><h4>{race.venue} {String(race.number).padStart(2, "0")}경주</h4><p>{race.day} · {race.distance}<br />{race.horses}두 · {race.level}</p></div></div><div className="past-mini-bottom"><Link href="/challenge/past" className="btn border">지난 경주 선택 ↗</Link><span>모의 베팅 · 체험 포인트</span></div></article>)}</div></section>
           <section className="panel" id="recent"><div className="panel-title"><div><h2>내 최근 예측</h2><p>이용 흐름을 확인하기 위한 샘플 결과와 브라우저에 저장한 연습 기록입니다.</p></div><span className="badge">데모 기록</span></div><div className="recent-table-wrap"><table className="recent-table"><thead><tr>{["날짜", "경주", "승식", "내 선택", "결과", "포인트"].map((head) => <th key={head}>{head}</th>)}</tr></thead><tbody>{allRecords.map((record, index) => <tr key={`${record.name}-${index}`}><td>{record.day}</td><td>{record.name}</td><td>{record.kind}</td><td>{record.pick}</td><td><span className={`status ${record.result === "적중" ? "" : "gray"}`}>{record.result}</span></td><td className={`amount ${record.amount < 0 ? "negative" : ""}`}>{record.amount > 0 ? "+" : ""}{record.amount.toLocaleString()} P</td></tr>)}</tbody></table></div></section></div>
           <aside className="dashboard-aside" aria-label="대시보드 부가 정보">

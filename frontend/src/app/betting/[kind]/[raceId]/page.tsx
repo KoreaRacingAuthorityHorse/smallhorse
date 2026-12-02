@@ -1,14 +1,10 @@
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import RaceBettingClient from "@/components/betting/RaceBettingClient";
-import { getRaceWithEntries } from "@/data/races";
+import UpcomingRaceDetail from "@/components/betting/UpcomingRaceDetail";
 import { getBlindRaceById } from "@/lib/past-race/service";
 import type { Race, RaceEntry } from "@/types/racing";
 import "../../../races/[id]/racing.css";
-
-export async function generateStaticParams() {
-  const { getRaces } = await import("@/data/races");
-  return getRaces({ status: "OPEN" }).filter((race) => race.id.startsWith("u")).map((race) => ({ kind: "upcoming", raceId: race.id }));
-}
 
 /** 지난 경주의 경주 전 정보는 바뀌지 않으므로 캐시한다(백엔드 API 호출이 페이지 로딩을 막지 않게). */
 async function loadBlindRace(raceId: string) {
@@ -16,12 +12,11 @@ async function loadBlindRace(raceId: string) {
   return getBlindRaceById(raceId);
 }
 
-export default async function BettingRoute({ params }: { params: Promise<{ kind: string; raceId: string }> }) {
+async function BettingRouteContent({ params }: { params: Promise<{ kind: string; raceId: string }> }) {
   const { kind, raceId } = await params;
   if (kind === "upcoming") {
-    const detail = getRaceWithEntries(raceId);
-    if (!detail || !detail.race.id.startsWith("u")) notFound();
-    return <RaceBettingClient key={`${kind}:${raceId}`} race={detail.race} entries={detail.entries} raceKind="upcoming" />;
+    if (!/^\d+$/.test(raceId)) notFound();
+    return <UpcomingRaceDetail key={raceId} raceId={raceId} />;
   }
   if (kind === "pastBlind") {
     const blind = await loadBlindRace(raceId);
@@ -36,4 +31,12 @@ export default async function BettingRoute({ params }: { params: Promise<{ kind:
     return <RaceBettingClient key={`${kind}:${raceId}`} race={race} entries={entries} raceKind="pastBlind" />;
   }
   notFound();
+}
+
+export default function BettingRoute({ params }: { params: Promise<{ kind: string; raceId: string }> }) {
+  return (
+    <Suspense fallback={<main className="bet-main"><div className="bet-container"><section className="bet-panel" aria-busy="true">경주 정보를 불러오는 중…</section></div></main>}>
+      <BettingRouteContent params={params} />
+    </Suspense>
+  );
 }

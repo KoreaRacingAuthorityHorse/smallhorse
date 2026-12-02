@@ -14,7 +14,7 @@ import styles from "./result.module.css";
 import "../../../../../races/[id]/racing.css";
 
 type Settled = Extract<PurchaseSettlement, { status: "settled" }>;
-type ViewState = { status: "loading" } | { status: "missing" } | { status: "pending"; purchase: BetPurchase } |
+type ViewState = { status: "loading" } | { status: "missing"; message: string; source: "server" | "browser" } | { status: "pending"; purchase: BetPurchase } |
   { status: "settled"; purchase: BetPurchase; reveal: RaceReveal; race: BlindRace; settlement: Settled; stats: LearningStats | null } |
   { status: "unavailable"; purchase: BetPurchase; reasons: string[] };
 
@@ -31,11 +31,30 @@ export default function PurchaseResultPage({ params }: { params: Promise<{ kind:
     async function restore() {
       try {
         const { kind, raceId, purchaseId } = await params;
-        if (kind !== "upcoming" && kind !== "pastBlind") { if (active) setView({ status: "missing" }); return; }
-        const snapshot = readPurchaseSnapshot(purchaseId) as StoredPurchaseSnapshot | null;
-        const purchase = snapshot?.purchase;
-        if (!snapshot || !purchase || purchase.raceId !== raceId || purchase.raceKind !== kind) {
-          if (active) setView({ status: "missing" });
+        if (kind !== "upcoming" && kind !== "pastBlind") { if (active) setView({ status: "missing", source: "server", message: "지원하지 않는 구매 유형입니다." }); return; }
+        let snapshot: StoredPurchaseSnapshot | null = null;
+        let purchase: BetPurchase | undefined;
+        if (kind === "upcoming") {
+          const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "http://localhost:8080"}/api/bet-purchases/${encodeURIComponent(purchaseId)}`, { credentials: "include", cache: "no-store", headers: { Accept: "application/json" } });
+          if (!response.ok) {
+            if (active) setView({ status: "missing", source: "server", message: response.status === 404
+              ? "서버 DB에서 이 구매 ID를 찾지 못했습니다. 구매 요청이 완료됐는지 확인해 주세요."
+              : `서버에서 구매 기록을 불러오지 못했습니다. (HTTP ${response.status})` });
+            return;
+          }
+          const saved = await response.json() as { id: string; raceId: number; totalStake: number; confirmedAt: string; lines: Array<{ lineId: string; betType: BetPurchase["combinations"][number]["betType"]; unitStake: number; selections: BetPurchase["combinations"][number]["selections"]; slipItemId?: string; mode?: "individual" | "combination"; groupId?: string | null }> };
+          const lines = saved.lines.map((line) => ({ ...line, raceId, raceKind: "upcoming" as const, slipItemId: line.slipItemId ?? line.lineId, mode: line.mode ?? "individual" as const, groupId: line.groupId ?? null }));
+          purchase = { id: saved.id, raceId, raceKind: "upcoming", mode: "individual", combinations: lines, lines, totalStake: saved.totalStake, confirmedAt: saved.confirmedAt, resultStatus: "pending" };
+        } else {
+          snapshot = readPurchaseSnapshot(purchaseId) as StoredPurchaseSnapshot | null;
+          purchase = snapshot?.purchase;
+          if (!purchase) {
+            if (active) setView({ status: "missing", source: "browser", message: "구매 스냅샷이 없거나 손상되었습니다. 포인트를 다시 차감하거나 정산하지 않았습니다." });
+            return;
+          }
+        }
+        if (!purchase || purchase.raceId !== raceId || purchase.raceKind !== kind) {
+          if (active) setView({ status: "missing", source: kind === "upcoming" ? "server" : "browser", message: "구매 기록이 없거나 경주 정보와 일치하지 않습니다." });
           return;
         }
         if (kind === "upcoming") {
@@ -52,7 +71,7 @@ export default function PurchaseResultPage({ params }: { params: Promise<{ kind:
           if (active) setView({ status: "unavailable", purchase, reasons: ["확정 결과 자료를 찾을 수 없습니다."] });
           return;
         }
-        let settlement = snapshot.settlement;
+        let settlement = snapshot?.settlement;
         if (!settlement || settlement.status !== "settled" || settlement.purchaseId !== purchaseId) {
           const result = settleAndCreditPurchase(purchase, reveal, `result:${raceId}`, localStorage);
           if (result.settlement.status !== "settled") {
@@ -64,7 +83,7 @@ export default function PurchaseResultPage({ params }: { params: Promise<{ kind:
         }
         if (active) setView({ status: "settled", purchase, reveal, race, settlement, stats });
       } catch {
-        if (active) setView({ status: "missing" });
+        if (active) setView({ status: "missing", source: "server", message: "구매 기록을 불러오는 중 서버 응답을 처리하지 못했습니다." });
       }
     }
     void restore();
@@ -74,7 +93,7 @@ export default function PurchaseResultPage({ params }: { params: Promise<{ kind:
   return <div className="bet-page"><AppHeader active="bet-upcoming" /><main className="bet-main"><div className="bet-container">
     <Link className="bet-back" href="/dashboard">← 대시보드</Link>
     {view.status === "loading" && <p role="status">구매 결과를 불러오는 중입니다.</p>}
-    {view.status === "missing" && <section className="bet-panel"><h1>구매 기록을 복원할 수 없습니다</h1><p>구매 스냅샷이 없거나 손상되었습니다. 포인트를 다시 차감하거나 정산하지 않았습니다.</p><p className="bet-muted">구매 기록은 구매한 브라우저에만 저장돼요.</p></section>}
+    {view.status === "missing" && <section className="bet-panel"><h1>구매 기록을 불러오지 못했습니다</h1><p>{view.message}</p>{view.source === "browser" && <p className="bet-muted">지난 경주 모의베팅 기록은 구매한 브라우저에 저장됩니다.</p>}</section>}
     {view.status === "pending" && <section className="bet-panel"><p className="bet-eyebrow">PURCHASE RECEIPT</p><h1>결과 대기</h1><p>구매가 접수되었습니다. 실제 결과가 확정되기 전까지 순위와 정산은 표시되지 않습니다.</p><p>구매 ID: {view.purchase.id} · 구매액 {formatPoints(view.purchase.totalStake)}P</p></section>}
     {view.status === "unavailable" && <section className="bet-panel"><h1>결과를 확인할 수 없습니다</h1><p>결과 자료가 완전하지 않아 정산을 보류했습니다.</p><ul>{view.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul><p>구매 ID: {view.purchase.id}</p></section>}
     {view.status === "settled" && <SettledResult purchaseId={view.purchase.id} reveal={view.reveal} race={view.race} settlement={view.settlement} stats={view.stats} />}

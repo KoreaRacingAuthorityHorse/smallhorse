@@ -78,6 +78,7 @@ public class UserService {
         }
         user.updateFromSocial(social.email(), social.name(), social.profileImageUrl());
         user.completeSignup(value);
+        // 신규 계정은 승인된 초기 지급 정책이 정해지지 않아 0P로 시작한다.
         try {
             return users.saveAndFlush(user); // 동시에 같은 닉네임·계정으로 가입하면 유니크 제약으로 걸러낸다
         } catch (DataIntegrityViolationException e) {

@@ -25,6 +25,8 @@ spring:
             scope: openid,profile,email
 
 app:
+  betting:
+    enabled: ${BETTING_ENABLED:false}
   frontend-url: ${FRONTEND_URL:http://localhost:3000}
   jwt:
     # 32바이트 이상. 운영/배포 시 반드시 SMALLHORSE_JWT_SECRET 환경변수로 교체
