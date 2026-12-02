@@ -115,10 +115,11 @@ public class PurchaseController {
         if (raceId != null) where += " and p.race_id=:raceId";
         var query = jdbc.sql("""
                 select coalesce(sum(p.total_stake), 0) as total_stake,
+                       coalesce(sum(case when p.status <> 'SETTLED' then p.total_stake else 0 end), 0) as pending_stake,
                        count(*) filter (where p.status <> 'SETTLED') as pending_settlement_count,
                        count(*) filter (where r.is_final) as finalized_race_count,
                        count(*) as purchase_count,
-                       coalesce(sum(jsonb_array_length(p.payload->'lines')), 0) as ticket_count
+                       coalesce(sum(jsonb_array_length(coalesce(p.payload->'lines', p.payload))), 0) as ticket_count
                 from racing.bet_purchase p join racing.race r on r.race_id = p.race_id
                 join racing.racecourse c on c.meet_code=r.meet_code
                 where p.user_id=:user
@@ -126,7 +127,7 @@ public class PurchaseController {
                 .param("user", userId);
         filters.bind(query);
         if (raceId != null) query.param("raceId", raceId);
-        return query.query((rs, row) -> new PurchaseSummary(raceId, rs.getLong("purchase_count"), rs.getLong("ticket_count"), rs.getLong("total_stake"),
+        return query.query((rs, row) -> new PurchaseSummary(raceId, rs.getLong("purchase_count"), rs.getLong("ticket_count"), rs.getLong("total_stake"), rs.getLong("pending_stake"),
                 rs.getLong("pending_settlement_count"), null, null,
                 rs.getLong("finalized_race_count"))).single();
     }
@@ -152,7 +153,8 @@ public class PurchaseController {
                                           @RequestParam(required = false) String betType,
                                           @RequestParam(defaultValue = "ALL") String resultStatus,
                                           @RequestParam(defaultValue = "ALL") String settlementStatus,
-                                          @RequestParam(defaultValue = "RECENT") String sort) {
+                                          @RequestParam(defaultValue = "RECENT") String sort,
+                                          @RequestParam(defaultValue = "false") boolean includeCombinations) {
         long userId = userId(jwt);
         if (page < 0 || size < 1 || size > 100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "페이지 범위를 확인해 주세요.");
         if (raceId != null && raceId < 1) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "경주 ID를 확인해 주세요.");
@@ -176,21 +178,49 @@ public class PurchaseController {
                 select p.purchase_id, p.race_id, p.total_stake, p.created_at as confirmed_at,
                        p.status as purchase_status, p.bet_kind, r.race_date, r.race_no, r.meet_code,
                        c.name as meet_name, r.status as race_status, r.is_final,
-                       (select count(*) from jsonb_array_elements(p.payload->'lines') as line_items(line_json)) as line_count,
+                       (select count(*) from jsonb_array_elements(coalesce(p.payload->'lines', p.payload)) as line_items(line_json)) as line_count,
                        (select string_agg(x.bet_type, ', ' order by x.bet_type) from (
                            select distinct cast(line_json as jsonb)->>'betType' as bet_type
-                           from jsonb_array_elements(p.payload->'lines') as line_items(line_json)
+                           from jsonb_array_elements(coalesce(p.payload->'lines', p.payload)) as line_items(line_json)
                        ) x) as bet_types,
                        (select left(string_agg(x.description, ' · ' order by x.line_no), 180) from (
                            select (cast(item.line_json as jsonb)->>'betType') || ': ' || (
-                               select string_agg(coalesce((cast(selection.sel as jsonb)->>'position') || '착 ', '') || (cast(selection.sel as jsonb)->>'horseNo') || '번', ', ' order by selection.ord)
+                               select string_agg(
+                                   coalesce((cast(selection.sel as jsonb)->>'position') || '착 ', '')
+                                   || (cast(selection.sel as jsonb)->>'horseNo') || '번'
+                                   || coalesce(' ' || nullif(entry.horse_name, ''), '')
+                                   || coalesce(' (' || nullif(entry.jockey_name, '') || ')', ''),
+                                   ', ' order by selection.ord)
                                from jsonb_array_elements(cast(item.line_json as jsonb)->'selections') with ordinality as selection(sel, ord)
-                           ) as description, item.line_no
-                           from jsonb_array_elements(p.payload->'lines') with ordinality as item(line_json, line_no)
+                               left join racing.race_entry entry
+                                 on entry.race_id = p.race_id
+                                and entry.chul_no = (cast(selection.sel as jsonb)->>'horseNo')::integer
+                           ) || ' / ' || coalesce(cast(item.line_json as jsonb)->>'unitStake', '0') || 'P' as description, item.line_no
+                           from jsonb_array_elements(coalesce(p.payload->'lines', p.payload)) with ordinality as item(line_json, line_no)
                            order by item.line_no limit 3
-                       ) x) as combination_summary
+                       ) x) as combination_summary,
+                       case when :includeCombinations then (
+                           select coalesce(jsonb_agg(jsonb_build_object(
+                               'lineId', combo.line_json->>'lineId',
+                               'betType', combo.line_json->>'betType',
+                               'unitStake', (combo.line_json->>'unitStake')::bigint,
+                               'selections', (
+                                   select coalesce(jsonb_agg(jsonb_build_object(
+                                       'horseNo', (selection.sel->>'horseNo')::integer,
+                                       'position', nullif(selection.sel->>'position', '')::integer,
+                                       'horseName', entry.horse_name,
+                                       'jockeyName', entry.jockey_name
+                                   ) order by selection.ord), '[]'::jsonb)
+                                   from jsonb_array_elements(combo.line_json->'selections') with ordinality as selection(sel, ord)
+                                   left join racing.race_entry entry
+                                     on entry.race_id = p.race_id
+                                    and entry.chul_no = (selection.sel->>'horseNo')::integer
+                               )
+                           ) order by combo.line_no), '[]'::jsonb)
+                           from jsonb_array_elements(coalesce(p.payload->'lines', p.payload)) with ordinality as combo(line_json, line_no)
+                       ) else null end as combination_details
                 """ + fromSql + " order by " + order + " limit :limit offset :offset")
-                .param("user", userId).param("limit", size).param("offset", (long) page * size);
+                .param("user", userId).param("limit", size).param("offset", (long) page * size).param("includeCombinations", includeCombinations);
         if (raceId != null) query.param("raceId", raceId);
         filters.bind(query);
         List<PurchaseListItem> rows = query
@@ -200,7 +230,8 @@ public class PurchaseController {
                         rs.getBoolean("is_final") ? "FINAL" : "PENDING", rs.getString("purchase_status"),
                         rs.getString("bet_kind"), rs.getString("bet_types"), rs.getString("combination_summary"),
                         rs.getLong("line_count"), rs.getLong("total_stake"),
-                        "PENDING", "SETTLED".equals(rs.getString("purchase_status")) ? "COMPLETED" : "PENDING", null))
+                        "PENDING", "SETTLED".equals(rs.getString("purchase_status")) ? "COMPLETED" : "PENDING", null,
+                        parsePurchaseLines(rs.getString("combination_details"))))
                 .list();
         return new PurchasePage(rows, page, size, total, (int) Math.ceil((double) total / size));
     }
@@ -220,7 +251,7 @@ public class PurchaseController {
             if (from != null) sql.append(" and p.created_at >= :fromDate");
             if (to != null) sql.append(" and p.created_at < :toDate");
             if (meetCode != null) sql.append(" and r.meet_code = :meetCode");
-            if (betType != null) sql.append(" and exists (select 1 from jsonb_array_elements(p.payload->'lines') elem where elem->>'betType' = :betType)");
+            if (betType != null) sql.append(" and exists (select 1 from jsonb_array_elements(coalesce(p.payload->'lines', p.payload)) elem where elem->>'betType' = :betType)");
             if ("PENDING".equals(resultStatus)) sql.append(" and not r.is_final");
             // 결과 판정·정산 내역이 구매 테이블에 없으므로 근거 없는 hit/miss/completed 판정은 노출하지 않는다.
             if ("HIT".equals(resultStatus) || "MISS".equals(resultStatus) || "COMPLETED".equals(settlementStatus)) sql.append(" and false");
@@ -228,8 +259,8 @@ public class PurchaseController {
             return sql.toString();
         }
         void bind(org.springframework.jdbc.core.simple.JdbcClient.StatementSpec query) {
-            if (from != null) query.param("fromDate", from.atStartOfDay(java.time.ZoneId.of("Asia/Seoul")).toInstant());
-            if (to != null) query.param("toDate", to.plusDays(1).atStartOfDay(java.time.ZoneId.of("Asia/Seoul")).toInstant());
+            if (from != null) query.param("fromDate", from.atStartOfDay(java.time.ZoneId.of("Asia/Seoul")).toOffsetDateTime());
+            if (to != null) query.param("toDate", to.plusDays(1).atStartOfDay(java.time.ZoneId.of("Asia/Seoul")).toOffsetDateTime());
             if (meetCode != null) query.param("meetCode", meetCode);
             if (betType != null) query.param("betType", betType);
         }
@@ -246,6 +277,14 @@ public class PurchaseController {
     }
 
     private String writeJson(Object value) { try { return json.writeValueAsString(value); } catch (JacksonException e) { throw new IllegalStateException(e); } }
+    private List<PurchaseLineView> parsePurchaseLines(String value) {
+        if (value == null) return List.of();
+        try {
+            return json.readValue(value, json.getTypeFactory().constructCollectionType(List.class, PurchaseLineView.class));
+        } catch (JacksonException e) {
+            throw new IllegalStateException("구매 조합 요약을 읽을 수 없습니다.", e);
+        }
+    }
     private String hash(PurchaseRequest request) {
         try { return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(writeJson(request).getBytes(java.nio.charset.StandardCharsets.UTF_8))); }
         catch (java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
@@ -264,9 +303,12 @@ public class PurchaseController {
     public record PurchaseListItem(String id, long raceId, String raceDate, int raceNo, int meetCode, String meetName,
                                    Instant confirmedAt, String raceStatus, String raceResultStatus, String purchaseStatus,
                                    String betKind, String betTypes, String combinationSummary, long combinationCount,
-                                   long totalStake, String betResultStatus, String settlementStatus, Long payoutAmount) {}
+                                   long totalStake, String betResultStatus, String settlementStatus, Long payoutAmount,
+                                   List<PurchaseLineView> combinations) {}
+    public record PurchaseLineView(String lineId, String betType, long unitStake, List<PurchaseSelectionView> selections) {}
+    public record PurchaseSelectionView(int horseNo, Integer position, String horseName, String jockeyName) {}
     public record PurchasePage(List<PurchaseListItem> items, int page, int size, long totalElements, int totalPages) {}
-    public record PurchaseSummary(Long raceId, long purchaseCount, long ticketCount, long totalStake, long pendingSettlementCount, Long hitPurchaseCount,
+    public record PurchaseSummary(Long raceId, long purchaseCount, long ticketCount, long totalStake, long pendingStake, long pendingSettlementCount, Long hitPurchaseCount,
                                   Long completedPayoutAmount, long finalizedRaceCount) {}
     private record RaceState(String status, Instant start, String raceKey) {}
     private record EntryState(int horseNo, String status) {}

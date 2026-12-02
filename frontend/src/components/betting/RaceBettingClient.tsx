@@ -173,7 +173,7 @@ export default function RaceBettingClient({ race, entries, tableEntries, raceKin
     {raceKind === "upcoming" && tableEntries
       ? <UpcomingHorseInformationDialog open={horseInfoOpen} entries={tableEntries} horseEntries={entries} selected={selectedHorses} onToggle={toggleHorse} onClose={() => setHorseInfoOpen(false)} />
       : <HorseInfoDialog open={horseInfoOpen} entries={entries} selected={selectedHorses} showHorseNames={false} onToggle={toggleHorse} onClose={() => setHorseInfoOpen(false)} />}
-    {raceKind === "upcoming" && !testOnly && <RaceTicketsFloating key={`${user?.id ?? "anonymous"}:${race.id}`} raceId={race.id} userId={user?.id ?? null} refreshKey={purchaseRefresh} openKey={purchaseRefresh} recentPurchaseIds={recentPurchaseIds} />}
+    {raceKind === "upcoming" && !testOnly && <RaceTicketsFloating key={`${user?.id ?? "anonymous"}:${race.id}`} raceId={race.id} raceLabel={`${race.venueName ?? ({ SEOUL: "서울", BUSAN: "부산경남", JEJU: "제주" }[race.trackCode])} 제${race.raceNo}경주`} entries={entries} userId={user?.id ?? null} refreshKey={purchaseRefresh} openKey={purchaseRefresh} recentPurchaseIds={recentPurchaseIds} />}
     <SlipDialog open={!!pendingItem} title="중복 조합 추가 확인" onClose={() => setPendingItem(null)}>
       {pending && <><p>기존 슬립과 겹치는 {pending.duplicates.length}조합 · 추가 중복 금액 {pending.duplicateStake.toLocaleString()}P</p>
         <p>이번 추가 {pending.addedStake.toLocaleString()}P · 추가 후 총액 {pending.totalStake.toLocaleString()}P</p>

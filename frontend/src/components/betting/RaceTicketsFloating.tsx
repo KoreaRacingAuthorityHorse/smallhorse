@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import styles from "./RaceTicketsFloating.module.css";
+import PurchaseTicketCard from "./PurchaseTicketCard";
+import type { RaceEntry } from "@/types/racing";
 
 type PurchaseLine = { lineId: string; betType: string; selections: { horseNo: number; position: number | null }[]; unitStake: number };
 type Purchase = { id: string; raceId: number; totalStake: number; confirmedAt: string; lines: PurchaseLine[]; resultStatus: string };
@@ -12,14 +14,12 @@ type Summary = { raceId: number | null; purchaseCount: number; ticketCount: numb
 
 // 같은 출처의 Next rewrite를 사용해 로그인 쿠키를 안정적으로 백엔드에 전달한다.
 const API = "";
-const names: Record<string, string> = { WIN: "단승", PLACE: "연승", QUINELLA: "복승", EXACTA: "쌍승", QUINELLA_PLACE: "복연승", TRIO: "삼복승", TRIFECTA: "삼쌍승" };
-const formatPoints = (value: number) => `${value.toLocaleString("ko-KR")}P`;
 
-export default function RaceTicketsFloating(props: { raceId: string; userId: number | null; refreshKey: number; openKey?: number; recentPurchaseIds: string[] }) {
+export default function RaceTicketsFloating(props: { raceId: string; raceLabel: string; entries: RaceEntry[]; userId: number | null; refreshKey: number; openKey?: number; recentPurchaseIds: string[] }) {
   return <RaceTicketsFloatingInstance key={`${props.userId ?? "anonymous"}:${props.raceId}`} {...props} />;
 }
 
-function RaceTicketsFloatingInstance({ raceId, userId, refreshKey, openKey = 0, recentPurchaseIds }: { raceId: string; userId: number | null; refreshKey: number; openKey?: number; recentPurchaseIds: string[] }) {
+function RaceTicketsFloatingInstance({ raceId, raceLabel, entries, userId, refreshKey, openKey = 0, recentPurchaseIds }: { raceId: string; raceLabel: string; entries: RaceEntry[]; userId: number | null; refreshKey: number; openKey?: number; recentPurchaseIds: string[] }) {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [open, setOpen] = useState(false);
@@ -32,6 +32,22 @@ function RaceTicketsFloatingInstance({ raceId, userId, refreshKey, openKey = 0, 
   const recentIds = new Set(recentPurchaseIds);
   const recentPurchases = purchases.filter((purchase) => recentIds.has(purchase.id));
   const previousPurchases = purchases.filter((purchase) => !recentIds.has(purchase.id));
+  const entriesByNumber = new Map(entries.map((entry) => [entry.horseNo, entry]));
+  const ticketLines = (purchase: Purchase) => purchase.lines.map((line) => ({
+    ...line,
+    selections: line.selections.map((selection) => {
+      const entry = entriesByNumber.get(selection.horseNo);
+      return { ...selection, horseName: entry?.horseName, jockeyName: entry?.jockeyName };
+    }),
+  }));
+  const ticketCards = (items: Purchase[]) => items.flatMap((purchase) => ticketLines(purchase).map((line, lineIndex, lines) => ({
+    purchase,
+    line,
+    lineIndex,
+    lineCount: lines.length,
+  })));
+  const recentCards = ticketCards(recentPurchases);
+  const previousCards = ticketCards(previousPurchases);
   const activeKey = useRef(requestKey);
 
   const load = useCallback(async (signal: AbortSignal) => {
@@ -125,33 +141,11 @@ function RaceTicketsFloatingInstance({ raceId, userId, refreshKey, openKey = 0, 
         {state === "ready" && summary && <>
           <p className={styles.summary}>{summary.purchaseCount}회 구매 · 총 {summary.ticketCount}장</p>
           <div className={styles.list}>
-            {recentPurchases.length > 0 && <section className={styles.group} aria-labelledby="recent-tickets-title"><h3 id="recent-tickets-title">방금 구매한 마권 <span>({recentPurchases.length}장)</span></h3>
-            {recentPurchases.map((purchase, index) => <article key={purchase.id} className={`${styles.ticket} ${styles.recent}`}>
-              <div className={styles.ticketTop}><span className={styles.ticketMark} aria-hidden="true">TRACK:ON</span><span className={styles.ticketNumber}>TICKET {String(index + 1).padStart(3, "0")}</span></div>
-              <span className={styles.recentLabel}>방금 구매</span><div className={styles.ticketBody}>
-                <div className={styles.ticketRace}><span>UPCOMING RACE</span><strong>제 {raceId} 경주</strong></div>
-                <div className={styles.ticketLines}>
-                  {purchase.lines.map((line) => <div className={styles.ticketLine} key={line.lineId}>
-                    <span className={styles.betBadge}>{names[line.betType] ?? line.betType}</span>
-                    <span className={styles.ticketPicks}>{line.selections.map((pick) => <b key={`${pick.horseNo}-${pick.position ?? "x"}`}>{pick.position ? `${pick.position}착 · ` : ""}{pick.horseNo}</b>)}</span>
-                    <strong>{formatPoints(line.unitStake)}</strong>
-                  </div>)}
-                </div>
-              </div>
-              <div className={styles.ticketPerforation}><span>구매 {new Date(purchase.confirmedAt).toLocaleString("ko-KR", { dateStyle: "short", timeStyle: "short" })}</span><b>총 {formatPoints(purchase.totalStake)}</b></div>
-              <Link className={styles.ticketLink} href={`/betting/upcoming/${raceId}/result/${encodeURIComponent(purchase.id)}`}>마권 상세 보기 <span aria-hidden="true">↗</span></Link>
-            </article>)}
+            {recentCards.length > 0 && <section className={styles.group} aria-labelledby="recent-tickets-title"><h3 id="recent-tickets-title">방금 구매한 마권 <span>({recentCards.length}장)</span></h3>
+            {recentCards.map(({ purchase, line, lineIndex, lineCount }, index) => <PurchaseTicketCard key={`${purchase.id}-${line.lineId}`} ticketNumber={`${String(index + 1).padStart(3, "0")}${lineCount > 1 ? `-${String(lineIndex + 1).padStart(2, "0")}` : ""}`} raceLabel={raceLabel} confirmedAt={purchase.confirmedAt} totalStake={lineCount > 1 ? line.unitStake : purchase.totalStake} href={`/betting/upcoming/${raceId}/result/${encodeURIComponent(purchase.id)}`} lines={[lineCount > 1 ? { ...line, unitStake: undefined } : line]} combinationCount={1} combinationPurchase={lineCount > 1} combinationIndex={lineCount > 1 ? lineIndex + 1 : undefined} purchaseCombinationCount={lineCount > 1 ? lineCount : undefined} amountLabel={lineCount > 1 ? "조합 금액" : "총"} recent />)}
             </section>}
-            {previousPurchases.length > 0 && <section className={styles.group} aria-labelledby="previous-tickets-title">{recentPurchases.length > 0 && <h3 id="previous-tickets-title">이전 구매 내역</h3>}
-            {previousPurchases.map((purchase, index) => <article key={purchase.id} className={styles.ticket}>
-              <div className={styles.ticketTop}><span className={styles.ticketMark} aria-hidden="true">TRACK:ON</span><span className={styles.ticketNumber}>TICKET {String(index + 1 + recentPurchases.length).padStart(3, "0")}</span></div>
-              <div className={styles.ticketBody}>
-                <div className={styles.ticketRace}><span>UPCOMING RACE</span><strong>제 {raceId} 경주</strong></div>
-                <div className={styles.ticketLines}>{purchase.lines.map((line) => <div className={styles.ticketLine} key={line.lineId}><span className={styles.betBadge}>{names[line.betType] ?? line.betType}</span><span className={styles.ticketPicks}>{line.selections.map((pick) => <b key={`${pick.horseNo}-${pick.position ?? "x"}`}>{pick.position ? `${pick.position}착 · ` : ""}{pick.horseNo}</b>)}</span><strong>{formatPoints(line.unitStake)}</strong></div>)}</div>
-              </div>
-              <div className={styles.ticketPerforation}><span>구매 {new Date(purchase.confirmedAt).toLocaleString("ko-KR", { dateStyle: "short", timeStyle: "short" })}</span><b>총 {formatPoints(purchase.totalStake)}</b></div>
-              <Link className={styles.ticketLink} href={`/betting/upcoming/${raceId}/result/${encodeURIComponent(purchase.id)}`}>마권 상세 보기 <span aria-hidden="true">↗</span></Link>
-            </article>)}
+            {previousCards.length > 0 && <section className={styles.group} aria-labelledby="previous-tickets-title">{recentCards.length > 0 && <h3 id="previous-tickets-title">이전 구매 내역</h3>}
+            {previousCards.map(({ purchase, line, lineIndex, lineCount }, index) => <PurchaseTicketCard key={`${purchase.id}-${line.lineId}`} ticketNumber={`${String(index + recentCards.length + 1).padStart(3, "0")}${lineCount > 1 ? `-${String(lineIndex + 1).padStart(2, "0")}` : ""}`} raceLabel={raceLabel} confirmedAt={purchase.confirmedAt} totalStake={lineCount > 1 ? line.unitStake : purchase.totalStake} href={`/betting/upcoming/${raceId}/result/${encodeURIComponent(purchase.id)}`} lines={[lineCount > 1 ? { ...line, unitStake: undefined } : line]} combinationCount={1} combinationPurchase={lineCount > 1} combinationIndex={lineCount > 1 ? lineIndex + 1 : undefined} purchaseCombinationCount={lineCount > 1 ? lineCount : undefined} amountLabel={lineCount > 1 ? "조합 금액" : "총"} />)}
             </section>}
             {listState === "loading" && <p className={styles.message} role="status">내역을 불러오는 중입니다.</p>}
             {listState === "error" && <div className={styles.message} role="alert"><p>내역을 불러오지 못했습니다.</p><button type="button" onClick={() => void fetchAll()}>다시 시도</button></div>}

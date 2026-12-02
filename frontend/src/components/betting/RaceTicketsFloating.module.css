@@ -30,11 +30,23 @@
 .ticketRace span { color: #967a57; font-size: 9px; font-weight: 850; letter-spacing: .12em; }
 .ticketRace strong { color: #30251f; font-size: 13px; }
 .ticketLines { display: grid; gap: 8px; }
-.ticketLine { display: grid; grid-template-columns: 54px 1fr auto; gap: 8px; align-items: center; min-height: 29px; }
-.betBadge { justify-self: start; padding: 4px 6px; border-radius: 5px; color: #702432; background: #f2e8dc; font-size: 10px; font-weight: 850; }
-.ticketPicks { display: flex; flex-wrap: wrap; gap: 5px; }
-.ticketPicks b { display: inline-grid; min-width: 24px; height: 24px; place-items: center; padding: 0 5px; border: 1px solid #ded2c0; border-radius: 50%; color: #3a3028; background: #fff; font-size: 10px; }
-.ticketLine > strong { color: #433a30; font-size: 11px; white-space: nowrap; }
+.ticketLine { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 8px; align-items: start; min-height: 36px; }
+.ticketLineNoStake { grid-template-columns: 36px minmax(0, 1fr); }
+.combinationLabel { width: fit-content; margin: -4px 0 9px; padding: 4px 8px; border: 1px solid #d7bd86; border-radius: 999px; color: #702432; background: #f7edda; font-size: 10px; font-weight: 850; }
+.ticketDescription { min-width: 0; color: #3a3028; font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+.ticketExtra { grid-column: 1 / -1; margin: 0; color: #817565; font-size: 10px; }
+.betBadge { display: grid; width: 36px; height: 36px; place-items: center; justify-self: start; padding: 2px; border: 1px solid #ded2c0; border-radius: 5px; color: #702432; background: #f2e8dc; font-size: 10px; font-weight: 850; line-height: 1.1; text-align: center; overflow-wrap: anywhere; }
+.ticketPicks { display: grid; gap: 8px; min-width: 0; }
+.ticketPicksTrifecta { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.horseInfo { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.horseNumberWrap { position: relative; display: block; flex: 0 0 36px; width: 36px; height: 36px; }
+.horseNo { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 4px; color: #fff; background: #702432; font-size: 16px; font-weight: 900; }
+.horseIdentity { display: grid; gap: 2px; min-width: 0; }
+.horseName { color: #30251f; font-size: 18px; font-weight: 850; line-height: 1.2; overflow-wrap: anywhere; }
+.jockeyName { color: #817565; font-size: 12px; line-height: 1.25; }
+.horsePosition { position: absolute; top: -6px; left: -4px; display: grid; width: 15px; height: 15px; place-items: center; padding: 0; border: 1px solid #fffdf7; border-radius: 50%; color: #fff; background: #a77a35; box-shadow: 0 1px 3px #24121930; font-size: 9px; font-weight: 850; line-height: 1; }
+.ticketPicksTrifecta .horseInfo { flex: 1 1 135px; align-items: center; }
+.ticketLine > strong { justify-self: end; align-self: center; color: #433a30; font-size: 11px; text-align: right; white-space: nowrap; }
 .ticketPerforation { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 11px 15px; border-top: 1px dashed #c9baa5; color: #817565; font-size: 10px; }
 .ticketPerforation b { color: #702432; font-size: 12px; white-space: nowrap; }
 .ticketLink { display: flex; justify-content: space-between; align-items: center; padding: 10px 15px; border-top: 1px solid #eee5d9; color: #702432; background: #faf5eb; font-size: 11px; font-weight: 800; text-decoration: none; }

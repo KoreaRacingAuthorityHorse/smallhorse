@@ -1,54 +1,291 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import AppHeader from "@/components/AppHeader";
 import { useAuth } from "@/components/auth-context";
+import PurchaseTicketCard, { type TicketLine } from "@/components/betting/PurchaseTicketCard";
 import styles from "./page.module.css";
-import { getServerPurchases } from "@/lib/purchase-api";
+import { getServerPurchaseDetail, getServerPurchaseSummary, getServerPurchases, type PurchaseQuery } from "@/lib/purchase-api";
 
-type PurchaseLine = { lineId: string; betType: string; selections: { horseNo: number; position: number | null }[]; unitStake: number };
-type Purchase = { id: string; raceId: number; raceDate: string; raceNo: number; meetCode: number; meetName: string; totalStake: number; confirmedAt: string; betTypes: string | null; combinationSummary: string | null; combinationCount: number; raceStatus: string; raceResultStatus: string; betResultStatus: string; settlementStatus: string };
+type Purchase = { id: string; raceId: number; raceDate: string; raceNo: number; meetCode: number; meetName: string; totalStake: number; confirmedAt: string; betTypes: string | null; combinationSummary: string | null; combinationCount: number; combinations?: TicketLine[]; raceStatus: string; raceResultStatus: string; betResultStatus: string; settlementStatus: string };
 type PurchasePage = { items: Purchase[]; page: number; size: number; totalElements: number; totalPages: number };
+type PurchaseSummary = { purchaseCount: number; ticketCount: number; totalStake: number; pendingStake: number; pendingSettlementCount: number; hitPurchaseCount: number | null; completedPayoutAmount: number | null };
+type View = "cards" | "table";
+type ResultFilter = "ALL" | "PENDING" | "HIT" | "MISS";
+type RangePreset = "AROUND_TODAY" | "LAST_7_DAYS" | "THIS_MONTH" | "LAST_MONTH" | "ALL" | "CUSTOM";
 
 const betNames: Record<string, string> = { WIN: "단승", PLACE: "연승", QUINELLA: "복승", EXACTA: "쌍승", QUINELLA_PLACE: "복연승", TRIO: "삼복승", TRIFECTA: "삼쌍승" };
+const betOptions = Object.entries(betNames);
+const raceStatusLabels: Record<string, string> = { SCHEDULED: "경주 예정", OPEN: "경주 진행", RUNNING: "경주 진행", FINISHED: "경주 종료", COMPLETED: "경주 종료", CLOSED: "경주 종료" };
+const resultStatusLabels: Record<string, string> = { PENDING: "결과 대기", FINAL: "결과 확정" };
+const betResultStatusLabels: Record<string, string> = { PENDING: "판정 대기", HIT: "적중", MISS: "미적중" };
+const settlementStatusLabels: Record<string, string> = { PENDING: "정산 대기", COMPLETED: "정산 완료" };
+const resultTabs: { value: ResultFilter; label: string }[] = [
+  { value: "ALL", label: "전체" }, { value: "PENDING", label: "결과 대기" },
+  { value: "HIT", label: "적중" }, { value: "MISS", label: "미적중" },
+];
+
+function statusLabel(value: string, labels: Record<string, string>, fallback: string) { return labels[value] ?? fallback; }
+function points(value: number) { return `${value.toLocaleString("ko-KR")} P`; }
+function betLabel(types: string | null) { return (types ?? "").split(", ").map((type) => betNames[type] ?? type).filter(Boolean).join(" · ") || "승식 정보 없음"; }
+function formatLocalDate(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+function getDateRange(preset: RangePreset) {
+  if (preset === "ALL") return { from: "", to: "" };
+  const today = new Date();
+  let fromDate: Date;
+  let toDate: Date;
+  if (preset === "THIS_MONTH") {
+    fromDate = new Date(today.getFullYear(), today.getMonth(), 1);
+    toDate = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+  } else if (preset === "LAST_MONTH") {
+    fromDate = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+    toDate = new Date(today.getFullYear(), today.getMonth(), 0);
+  } else if (preset === "LAST_7_DAYS") {
+    fromDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6);
+    toDate = today;
+  } else {
+    fromDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 7);
+    toDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 7);
+  }
+  return { from: formatLocalDate(fromDate), to: formatLocalDate(toDate) };
+}
+function comboLabel(purchase: Purchase) {
+  return `${purchase.combinationSummary ?? "조합 요약 없음"}${purchase.combinationCount > 3 ? ` 외 ${purchase.combinationCount - 3}조합` : ""}`;
+}
+function ticketLines(purchase: Purchase): TicketLine[] {
+  if (purchase.combinations?.length) return purchase.combinations;
+  const descriptions = (purchase.combinationSummary ?? "").split(" · ").filter(Boolean);
+  if (!descriptions.length) return [{ betType: "", description: "조합 요약 없음", lineId: "empty" }];
+  return descriptions.map((description, index) => {
+    const separator = description.indexOf(":");
+    if (separator < 0) return { betType: "", description, lineId: String(index) };
+    return { betType: description.slice(0, separator), description: description.slice(separator + 1).trim(), lineId: String(index) };
+  });
+}
 
 export default function PurchaseHistoryPage() {
   const user = useAuth();
+  const authenticated = Boolean(user);
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+  const [summary, setSummary] = useState<PurchaseSummary | null>(null);
+  const [summaryState, setSummaryState] = useState<"loading" | "ready" | "error">("loading");
   const [reload, setReload] = useState(0);
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
+  const [totalElements, setTotalElements] = useState(0);
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [rangePreset, setRangePreset] = useState<RangePreset>("AROUND_TODAY");
+  const [dateRangeInitialized, setDateRangeInitialized] = useState(false);
+  const [meetCode, setMeetCode] = useState("");
+  const [betType, setBetType] = useState("");
+  const [resultStatus, setResultStatus] = useState<ResultFilter>("ALL");
+  const [settlementStatus, setSettlementStatus] = useState<"ALL" | "PENDING" | "COMPLETED">("ALL");
+  const [sort, setSort] = useState<NonNullable<PurchaseQuery["sort"]>>("RECENT");
+  const [view, setView] = useState<View>("cards");
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [dateError, setDateError] = useState("");
+
+  const query = useMemo<PurchaseQuery>(() => ({
+    page, size: 20, from: from || undefined, to: to || undefined, includeCombinations: view === "cards",
+    meetCode: meetCode ? Number(meetCode) : undefined,
+    betType: betType || undefined,
+    resultStatus,
+    settlementStatus,
+    sort,
+  }), [page, from, to, meetCode, betType, resultStatus, settlementStatus, sort, view]);
+  const summaryQuery = useMemo(() => ({ from: from || undefined, to: to || undefined, meetCode: meetCode ? Number(meetCode) : undefined, betType: betType || undefined, resultStatus, settlementStatus }), [from, to, meetCode, betType, resultStatus, settlementStatus]);
 
   useEffect(() => {
-    if (!user) return;
+    try {
+      const saved = window.localStorage.getItem("trackon-purchase-view");
+      if (saved === "cards" || saved === "table") queueMicrotask(() => setView(saved));
+    } catch { /* 저장 설정에 접근할 수 없으면 카드형 기본값을 사용한다. */ }
+  }, []);
+
+  useEffect(() => {
+    const range = getDateRange("AROUND_TODAY");
+    queueMicrotask(() => {
+      setFrom(range.from);
+      setTo(range.to);
+      setDateRangeInitialized(true);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!authenticated || !dateRangeInitialized) return;
     const controller = new AbortController();
-    (getServerPurchases({ page, size: 20 }, controller.signal) as Promise<PurchasePage>)
-      .then((result) => { setPurchases(result.items); setTotalPages(result.totalPages); setState("ready"); })
-      .catch(() => { if (!controller.signal.aborted) setState("error"); });
+    queueMicrotask(() => { if (!controller.signal.aborted) setState("loading"); });
+    const load = async () => {
+      try {
+        const result = await getServerPurchases(query, controller.signal) as PurchasePage;
+        let items = result.items;
+        if (view === "cards") {
+          const incomplete = items.filter((purchase) => purchase.combinationCount > (purchase.combinations?.length ?? 0));
+          const details = await Promise.allSettled(incomplete.map((purchase) => getServerPurchaseDetail(purchase.id, controller.signal)));
+          if (controller.signal.aborted) return;
+          const detailedById = new Map(incomplete.flatMap((purchase, index) => {
+            const detail = details[index];
+            return detail.status === "fulfilled" ? [[purchase.id, detail.value.lines as TicketLine[]] as const] : [];
+          }));
+          items = items.map((purchase) => ({
+            ...purchase,
+            combinations: purchase.combinations?.length ? purchase.combinations : detailedById.get(purchase.id),
+          }));
+        }
+        if (controller.signal.aborted) return;
+        setPurchases(items); setTotalPages(result.totalPages); setTotalElements(result.totalElements); setState("ready");
+      } catch {
+        if (!controller.signal.aborted) setState("error");
+      }
+    };
+    void load();
     return () => controller.abort();
-  }, [user, reload, page]);
+  }, [authenticated, dateRangeInitialized, query, reload, view]);
+
+  useEffect(() => {
+    if (!authenticated || !dateRangeInitialized) return;
+    const controller = new AbortController();
+    queueMicrotask(() => { if (!controller.signal.aborted) setSummaryState("loading"); });
+    getServerPurchaseSummary(summaryQuery, controller.signal)
+      .then((result: PurchaseSummary) => { setSummary(result); setSummaryState("ready"); })
+      .catch(() => { if (!controller.signal.aborted) setSummaryState("error"); });
+    return () => controller.abort();
+  }, [authenticated, dateRangeInitialized, summaryQuery, reload]);
+
+  const updateView = useCallback((nextView: View) => {
+    setView(nextView);
+    try { window.localStorage.setItem("trackon-purchase-view", nextView); } catch { /* 보기 전환은 저장 실패와 무관하게 적용한다. */ }
+  }, []);
+  const resetFilters = useCallback(() => {
+    const range = getDateRange("AROUND_TODAY");
+    setFrom(range.from); setTo(range.to); setRangePreset("AROUND_TODAY"); setMeetCode(""); setBetType(""); setResultStatus("ALL"); setSettlementStatus("ALL"); setSort("RECENT"); setDateError(""); setPage(0);
+  }, []);
+  const applyRangePreset = (preset: RangePreset) => {
+    setRangePreset(preset);
+    if (preset === "CUSTOM") return;
+    const range = getDateRange(preset);
+    setFrom(range.from); setTo(range.to); setPage(0); setDateError("");
+  };
+  const changeDate = (setter: (value: string) => void, value: string) => {
+    const nextFrom = setter === setFrom ? value : from;
+    const nextTo = setter === setTo ? value : to;
+    if (nextFrom && nextTo && nextFrom > nextTo) { setDateError("시작일은 종료일보다 늦을 수 없습니다."); return; }
+    setDateError(""); setter(value); setRangePreset("CUSTOM"); setPage(0);
+  };
+
+  const groups = useMemo(() => {
+    const grouped = new Map<string, Purchase[]>();
+    purchases.forEach((purchase) => {
+      const key = `${purchase.meetCode}:${purchase.raceDate}:${purchase.raceNo}`;
+      grouped.set(key, [...(grouped.get(key) ?? []), purchase]);
+    });
+    return Array.from(grouped.entries());
+  }, [purchases]);
+  const defaultRange = getDateRange("AROUND_TODAY");
+  const filtered = Boolean(rangePreset !== "AROUND_TODAY" || meetCode || betType || resultStatus !== "ALL" || settlementStatus !== "ALL" || sort !== "RECENT");
+
+  const statusMarkup = (purchase: Purchase) => <div className={styles.statuses} aria-label="경주 및 구매 상태">
+    <span><b>경주</b><i>{statusLabel(purchase.raceStatus, raceStatusLabels, "경주 상태 확인 중")}</i></span>
+    <span><b>결과</b><i>{statusLabel(purchase.raceResultStatus, resultStatusLabels, "결과 대기")}</i></span>
+    <span><b>마권</b><i>{statusLabel(purchase.betResultStatus, betResultStatusLabels, "판정 대기")}</i></span>
+    <span><b>정산</b><i>{statusLabel(purchase.settlementStatus, settlementStatusLabels, "정산 대기")}</i></span>
+  </div>;
+  const detailLink = (purchase: Purchase) => `/betting/upcoming/${purchase.raceId}/result/${encodeURIComponent(purchase.id)}`;
 
   return <>
     <AppHeader active="dashboard" />
     <main className={styles.page}>
       <p className={styles.eyebrow}>MY ACCOUNT</p>
-      <h1>구매 내역</h1>
-      <p className={styles.description}>로그인한 계정으로 서버에 저장된 베팅 구매 내역입니다.</p>
+      <h1>내 마권</h1>
+      <p className={styles.description}>로그인한 계정으로 서버에 저장된 베팅 구매 내역입니다. 같은 경주에서 여러 번 구매한 마권도 각각 확인할 수 있습니다.</p>
       {!user && <section className={styles.notice}><p>구매 내역을 보려면 로그인해 주세요.</p><Link href="/login">로그인</Link></section>}
-      {user && state === "loading" && <p className={styles.notice}>구매 내역을 불러오는 중입니다.</p>}
-      {user && state === "error" && <section className={styles.notice} role="alert"><p>구매 내역을 불러오지 못했습니다.</p><button onClick={() => { setState("loading"); setReload((value) => value + 1); }}>다시 불러오기</button></section>}
-      {user && state === "ready" && purchases.length === 0 && <p className={styles.notice}>저장된 구매 내역이 없습니다.</p>}
-      {user && state === "ready" && purchases.length > 0 && <div className={styles.list}>
-        {purchases.map((purchase) => <article className={styles.card} key={purchase.id}>
-          <div className={styles.cardHead}><div><strong>{purchase.meetName} · {purchase.raceDate} 제{purchase.raceNo}경주</strong><time dateTime={purchase.confirmedAt}>{new Date(purchase.confirmedAt).toLocaleString("ko-KR")}</time></div><b>{purchase.totalStake.toLocaleString("ko-KR")} P</b></div>
-          <ul><li><span>{(purchase.betTypes ?? "").split(", ").map((type) => betNames[type] ?? type).filter(Boolean).join(" · ") || "승식 정보 없음"}</span><span>{purchase.combinationSummary ?? "조합 요약 없음"}{purchase.combinationCount > 3 ? ` 외 ${purchase.combinationCount - 3}조합` : ""}</span><b>{purchase.combinationCount}조합</b></li></ul>
-          <p>경주 {purchase.raceStatus} · 결과 {purchase.raceResultStatus} · 마권 {purchase.betResultStatus} · 정산 {purchase.settlementStatus}</p>
-          <Link className={styles.detail} href={`/betting/upcoming/${purchase.raceId}/result/${encodeURIComponent(purchase.id)}`}>구매 상세 보기</Link>
-        </article>)}
-      </div>}
-      {user && state === "ready" && totalPages > 1 && <nav aria-label="구매 내역 페이지"><button disabled={page === 0} onClick={() => setPage((value) => Math.max(0, value - 1))}>이전</button><span>{page + 1} / {totalPages}</span><button disabled={page + 1 >= totalPages} onClick={() => setPage((value) => Math.min(totalPages - 1, value + 1))}>다음</button></nav>}
+
+      {authenticated && <section className={styles.summarySection} aria-label="구매 요약">
+        <h2>구매 요약</h2>
+        {summaryState === "loading" && <p className={styles.subtle}>요약을 불러오는 중입니다.</p>}
+        {summaryState === "error" && <p className={styles.inlineError} role="alert">요약을 불러오지 못했습니다. 목록은 계속 이용할 수 있습니다.</p>}
+        {summaryState === "ready" && summary && <div className={styles.summaryGrid}>
+          <article><span>총 구매 금액</span><strong>{points(summary.totalStake)}</strong></article>
+          <article><span>정산 대기 금액</span><strong>{points(summary.pendingStake)}</strong></article>
+          <article><span>정산 대기 마권</span><strong>{summary.pendingSettlementCount.toLocaleString("ko-KR")}건</strong></article>
+          <article><span>구매 건수</span><strong>{summary.purchaseCount.toLocaleString("ko-KR")}건</strong></article>
+          <article><span>구매 조합 수</span><strong>{summary.ticketCount.toLocaleString("ko-KR")}개</strong></article>
+          <article><span>적중 마권</span><strong>{summary.hitPurchaseCount === null ? "결과 데이터 없음" : `${summary.hitPurchaseCount.toLocaleString("ko-KR")}건`}</strong></article>
+          <article><span>정산 완료 지급 금액</span><strong>{summary.completedPayoutAmount === null ? "정산 데이터 없음" : points(summary.completedPayoutAmount)}</strong></article>
+        </div>}
+        {summaryState === "ready" && summary?.totalStake === 0 && <p className={styles.subtle}>선택한 조건에 해당하는 구매 요약이 없습니다.</p>}
+      </section>}
+
+      {authenticated && <section className={styles.filterPanel} aria-label="구매 내역 필터">
+        <div className={styles.sectionHeading}><div><h2>구매 내역</h2><span>{totalElements.toLocaleString("ko-KR")}건</span></div></div>
+        <div className={styles.tabs} role="group" aria-label="결과 상태 필터">
+          {resultTabs.map((tab) => <button type="button" key={tab.value} className={resultStatus === tab.value ? styles.activeTab : ""} aria-pressed={resultStatus === tab.value} onClick={() => { setResultStatus(tab.value); setPage(0); }}>{tab.label}</button>)}
+        </div>
+        <div className={styles.filters}>
+          <label>기간<select value={rangePreset} onChange={(event) => applyRangePreset(event.target.value as RangePreset)}><option value="LAST_7_DAYS">최근 7일</option><option value="AROUND_TODAY">오늘 기준 ±7일</option><option value="THIS_MONTH">이번 달</option><option value="LAST_MONTH">지난달</option><option value="ALL">전체 기간</option><option value="CUSTOM">직접 선택</option></select></label>
+          <label>시작일<input type="date" value={from} max={to || undefined} onChange={(event) => changeDate(setFrom, event.target.value)} /></label>
+          <label>종료일<input type="date" value={to} min={from || undefined} onChange={(event) => changeDate(setTo, event.target.value)} /></label>
+          <label>경마장<select value={meetCode} onChange={(event) => { setMeetCode(event.target.value); setPage(0); }}><option value="">전체</option><option value="1">서울</option><option value="2">부산경남</option><option value="3">제주</option></select></label>
+          <label>승식<select value={betType} onChange={(event) => { setBetType(event.target.value); setPage(0); }}><option value="">전체</option>{betOptions.map(([code, name]) => <option value={code} key={code}>{name}</option>)}</select></label>
+          <label>정렬<select value={sort} onChange={(event) => { setSort(event.target.value as NonNullable<PurchaseQuery["sort"]>); setPage(0); }}><option value="RECENT">최신 구매순</option><option value="OLDEST">오래된 구매순</option><option value="AMOUNT">구매 금액순</option></select></label>
+          <label>정산<select value={settlementStatus} onChange={(event) => { setSettlementStatus(event.target.value as "ALL" | "PENDING" | "COMPLETED"); setPage(0); }}><option value="ALL">전체</option><option value="PENDING">정산 대기</option><option value="COMPLETED">정산 완료</option></select></label>
+          {filtered && <button type="button" className={styles.resetButton} onClick={resetFilters}>필터 초기화</button>}
+        </div>
+        {dateError && <p className={styles.inlineError} role="alert">{dateError}</p>}
+        {from && to && <p className={styles.dateRangeHint}>{rangePreset === "AROUND_TODAY" && from === defaultRange.from && to === defaultRange.to ? "오늘 기준 조회 기간" : "조회 기간"}: {from} ~ {to}</p>}
+      </section>}
+
+      {authenticated && state === "loading" && <p className={styles.notice}>구매 내역을 불러오는 중입니다.</p>}
+      {authenticated && state === "error" && <section className={styles.notice} role="alert"><p>구매 내역을 불러오지 못했습니다. 네트워크 연결을 확인한 뒤 다시 시도해 주세요.</p><button onClick={() => { setState("loading"); setReload((value) => value + 1); }}>다시 불러오기</button></section>}
+      {authenticated && state === "ready" && purchases.length === 0 && <section className={styles.notice}><p>{filtered ? "선택한 조건에 맞는 구매 내역이 없습니다." : page > 0 ? "이 페이지에 표시할 구매 내역이 없습니다." : "저장된 구매 내역이 없습니다."}</p><div className={styles.actions}>{filtered && <button onClick={resetFilters}>필터 초기화</button>}{page > 0 && <button onClick={() => setPage(0)}>첫 페이지로 이동</button>}{!filtered && <><Link href="/betting/upcoming">예정 경주 보기</Link><Link href="/races">경주 결과 보기</Link></>}</div></section>}
+
+      {authenticated && state === "ready" && purchases.length > 0 && <>
+        <div className={styles.listToolbar}>
+          <span>조회 {totalElements.toLocaleString("ko-KR")}건</span>
+          <div role="group" aria-label="목록 보기 방식">
+            <button type="button" className={view === "cards" ? styles.selectedView : ""} aria-pressed={view === "cards"} onClick={() => updateView("cards")}>카드형</button>
+            <button type="button" className={view === "table" ? styles.selectedView : ""} aria-pressed={view === "table"} onClick={() => updateView("table")}>표형</button>
+          </div>
+        </div>
+        {view === "cards" ? <div className={styles.list}>
+          {groups.map(([key, group]) => {
+            const first = group[0];
+            const isCollapsed = collapsed[key] ?? false;
+            return <section className={styles.raceGroup} key={key}>
+              <button className={styles.groupToggle} aria-expanded={!isCollapsed} onClick={() => setCollapsed((current) => ({ ...current, [key]: !isCollapsed }))}>
+                <span><strong>{first.meetName} · {first.raceDate} 제{first.raceNo}경주</strong><small>현재 페이지 {group.length}건 · {points(group.reduce((sum, item) => sum + item.totalStake, 0))}</small></span><b aria-hidden="true">{isCollapsed ? "+" : "−"}</b>
+              </button>
+              {!isCollapsed && <div className={styles.groupItems}>{group.flatMap((purchase, purchaseIndex) => {
+                const lines = ticketLines(purchase);
+                const splitCombinations = purchase.combinationCount > 1 && lines.length > 1;
+                return lines.map((line, lineIndex) => <PurchaseTicketCard
+                  key={`${purchase.id}-${line.lineId ?? lineIndex}`}
+                  ticketNumber={`${String(purchaseIndex + 1).padStart(3, "0")}${splitCombinations ? `-${String(lineIndex + 1).padStart(2, "0")}` : ""}`}
+                  raceLabel={`${purchase.meetName} 제${purchase.raceNo}경주`}
+                  confirmedAt={purchase.confirmedAt}
+                  totalStake={splitCombinations ? line.unitStake ?? purchase.totalStake : purchase.totalStake}
+                  href={detailLink(purchase)}
+                  lines={splitCombinations ? [{ ...line, unitStake: undefined }] : [line]}
+                  combinationCount={splitCombinations ? 1 : purchase.combinationCount}
+                  combinationPurchase={purchase.combinationCount > 1}
+                  combinationIndex={splitCombinations ? lineIndex + 1 : undefined}
+                  purchaseCombinationCount={splitCombinations ? purchase.combinationCount : undefined}
+                  amountLabel={splitCombinations ? "조합 금액" : "총"}
+                >{statusMarkup(purchase)}</PurchaseTicketCard>);
+              })}</div>}
+            </section>;
+          })}
+        </div> : <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>구매일시</th><th>경주</th><th>승식</th><th>구매 조합 요약</th><th>조합 수</th><th>구매 금액</th><th>마권 결과</th><th>정산 상태</th><th>상세</th></tr></thead><tbody>
+          {purchases.map((purchase) => <tr key={purchase.id}><td><time dateTime={purchase.confirmedAt}>{new Date(purchase.confirmedAt).toLocaleString("ko-KR")}</time></td><td>{purchase.meetName}<br />{purchase.raceDate} 제{purchase.raceNo}경주</td><td>{betLabel(purchase.betTypes)}</td><td className={styles.tableCombo}>{comboLabel(purchase)}</td><td>{purchase.combinationCount.toLocaleString("ko-KR")}</td><td>{points(purchase.totalStake)}</td><td>{statusLabel(purchase.betResultStatus, betResultStatusLabels, "판정 대기")}</td><td>{statusLabel(purchase.settlementStatus, settlementStatusLabels, "정산 대기")}</td><td><Link href={detailLink(purchase)}>보기</Link></td></tr>)}
+        </tbody></table></div>}
+      </>}
+
+      {authenticated && state === "ready" && totalPages > 1 && <nav className={styles.pagination} aria-label="구매 내역 페이지"><button disabled={page === 0} onClick={() => setPage((value) => Math.max(0, value - 1))}>이전</button><span>{page + 1} / {totalPages}</span><button disabled={page + 1 >= totalPages} onClick={() => setPage((value) => Math.min(totalPages - 1, value + 1))}>다음</button></nav>}
     </main>
   </>;
 }

@@ -9,6 +9,7 @@ export type PurchaseQuery = {
   betType?: string; resultStatus?: "ALL" | "PENDING" | "HIT" | "MISS";
   settlementStatus?: "ALL" | "PENDING" | "COMPLETED";
   sort?: "RECENT" | "OLDEST" | "AMOUNT";
+  includeCombinations?: boolean;
 };
 
 export async function getServerPurchases(query: PurchaseQuery = {}, signal?: AbortSignal) {
