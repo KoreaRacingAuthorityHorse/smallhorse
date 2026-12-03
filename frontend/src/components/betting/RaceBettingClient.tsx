@@ -11,6 +11,7 @@ import { appendSlipItem, createSlipItem, inspectSlipAddition } from "@/lib/bet-s
 import PurchaseController from "./PurchaseController";
 import SlipDialog from "./SlipDialog";
 import { useAuth } from "@/components/auth-context";
+import { beginGoogleLogin } from "@/lib/google-login";
 import type { BetCombination, BetSlipItem } from "@/types/racing";
 import EntryTable from "@/components/race/EntryTable";
 import HorseInfoDialog from "@/components/race/HorseInfoDialog";
@@ -103,17 +104,17 @@ export default function RaceBettingClient({ race, entries, tableEntries, raceKin
 
   function addSlip(combinations: BetCombination[]) {
     const item = createSlipItem({ raceKind, raceId: race.id }, draft.mode, combinations);
-    const inspection = inspectSlipAddition(slip, item, user?.pointBalance ?? 0);
+    const inspection = inspectSlipAddition(slip, item, user?.pointBalance ?? null);
     setSlipError(inspection.error);
     if (inspection.error) return;
     if (inspection.duplicates.length) { setPendingItem(item); return; }
-    save(draft, appendSlipItem(slip, item, user?.pointBalance ?? 0));
+    save(draft, appendSlipItem(slip, item, user?.pointBalance ?? null));
   }
 
   function approveDuplicate() {
     if (!pendingItem) return;
     try {
-      save(draft, appendSlipItem(slip, pendingItem, user?.pointBalance ?? 0, true));
+      save(draft, appendSlipItem(slip, pendingItem, user?.pointBalance ?? null, true));
       setSlipError(null);
     } catch (error) { setSlipError((error as Error).message); }
     setPendingItem(null);
@@ -139,7 +140,7 @@ export default function RaceBettingClient({ race, entries, tableEntries, raceKin
   }
 
   const selectedHorses = draft.mode === "individual" ? draft.selected : [...new Set(draft.groups.flat())];
-  const pending = pendingItem ? inspectSlipAddition(slip, pendingItem, user?.pointBalance ?? 0) : null;
+  const pending = pendingItem ? inspectSlipAddition(slip, pendingItem, user?.pointBalance ?? null) : null;
 
   return <div className="bet-page"><AppHeader active="bet-upcoming" /><main className="bet-main"><div className="bet-container">
     <Link className="bet-back" href="/dashboard">← 경주 목록으로</Link>
@@ -158,7 +159,8 @@ export default function RaceBettingClient({ race, entries, tableEntries, raceKin
       </div>
       <aside className="bet-sidebar">
         {loaded && <BetDraftEditor draft={draft} entries={entries} open={race.status === "OPEN" || (raceKind === "upcoming" && race.status === "SCHEDULED")} showHorseNames={raceKind !== "pastBlind"}
-          balance={user?.pointBalance ?? 0} onChange={(next) => save(next, slip)} onAdd={addSlip} />}
+          balance={user?.pointBalance ?? null} isAuthenticated={!!user} onChange={(next) => save(next, slip)} onAdd={addSlip}
+          onLoginRequired={() => beginGoogleLogin(`${window.location.pathname}${window.location.search}${window.location.hash}`)} />}
         {storageError && <p role="status">이 탭에 초안을 저장할 수 없습니다.</p>}
         {slipError && <p role="alert">{slipError}</p>}
         {!testOnly && <PurchaseController race={{ ...race, raceKind }} entries={entries} items={slip}

@@ -158,3 +158,5 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline-color:#af8759
 }
 
 }
+.hero-data-note{margin-top:15px;color:#e0cfae;font-size:12px;line-height:1.7;letter-spacing:-.02em}
+@media(max-width:680px){.hero-data-note{font-size:11px}}

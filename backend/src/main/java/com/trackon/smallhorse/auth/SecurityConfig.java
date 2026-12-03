@@ -22,6 +22,9 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
@@ -42,7 +45,8 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain filterChain(HttpSecurity http, OAuth2SuccessHandler successHandler,
-                                    BearerTokenResolver bearerTokenResolver) throws Exception {
+                                    BearerTokenResolver bearerTokenResolver,
+                                    OAuth2AuthorizationRequestResolver authorizationRequestResolver) throws Exception {
         http
             .csrf(AbstractHttpConfigurer::disable)   // 쿠키는 SameSite=Lax 사용
             .cors(Customizer.withDefaults())
@@ -65,11 +69,22 @@ public class SecurityConfig {
                 // 로그아웃은 토큰이 만료됐어도 쿠키를 지울 수 있어야 한다
                 .requestMatchers(HttpMethod.POST, "/api/auth/logout").permitAll()
                 .anyRequest().authenticated())
-            .oauth2Login(o -> o.successHandler(successHandler))
+            .oauth2Login(o -> o
+                .authorizationEndpoint(endpoint -> endpoint.authorizationRequestResolver(authorizationRequestResolver))
+                .successHandler(successHandler))
             .oauth2ResourceServer(rs -> rs
                 .bearerTokenResolver(bearerTokenResolver)
                 .jwt(jwt -> jwt.jwtAuthenticationConverter(loginOnlyConverter())));
         return http.build();
+    }
+
+    @Bean
+    OAuth2AuthorizationRequestResolver authorizationRequestResolver(ClientRegistrationRepository registrations) {
+        DefaultOAuth2AuthorizationRequestResolver resolver =
+                new DefaultOAuth2AuthorizationRequestResolver(registrations, "/oauth2/authorization");
+        resolver.setAuthorizationRequestCustomizer(builder ->
+                builder.additionalParameters(parameters -> parameters.put("prompt", "select_account")));
+        return resolver;
     }
 
     /** 가입용 임시 토큰(purpose=signup)은 로그인 인증으로 받아주지 않는다. */

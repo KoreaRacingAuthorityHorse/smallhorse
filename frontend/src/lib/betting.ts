@@ -199,24 +199,24 @@ export function calculateCombinationTotal(combinations: readonly { unitStake?: n
   return combinations.reduce((total, combination) => total + (combination.unitStake ?? fallbackStake), 0);
 }
 
-export function validateCombinationStakes(stakes: readonly number[], points: number): string | null {
+export function validateCombinationStakes(stakes: readonly number[], points: number | null): string | null {
   if (stakes.some((stake) => !Number.isSafeInteger(stake) || stake < MIN_STAKE || stake > MAX_STAKE || stake % MIN_STAKE !== 0)) {
     return "조합별 금액은 100P 이상 100,000P 이하로 입력해 주세요.";
   }
   const total = stakes.reduce((sum, stake) => sum + stake, 0);
   if (total > MAX_PURCHASE_STAKE) return "경주당 구매 한도는 100,000P입니다.";
-  if (total > points) return "보유 포인트가 부족합니다.";
+  if (points !== null && total > points) return "보유 포인트가 부족합니다.";
   return null;
 }
 
-export function validateStake(unitStake: number, combinationCount: number, points: number): string | null {
+export function validateStake(unitStake: number, combinationCount: number, points: number | null): string | null {
   if (!Number.isSafeInteger(unitStake) || unitStake < MIN_STAKE || unitStake > MAX_STAKE || unitStake % MIN_STAKE !== 0) {
     return "기준 금액은 100P 이상 100,000P 이하로 입력해 주세요.";
   }
   if (combinationCount < 1) return "조합을 하나 이상 선택해 주세요.";
   const total = calculateTotalStake(combinationCount, unitStake);
   if (total > MAX_PURCHASE_STAKE) return "경주당 구매 한도는 100,000P입니다.";
-  if (total > points) return "보유 포인트가 부족합니다.";
+  if (points !== null && total > points) return "보유 포인트가 부족합니다.";
   return null;
 }
 

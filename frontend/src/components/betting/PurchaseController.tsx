@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { beginGoogleLogin } from "@/lib/google-login";
 import { currentRaceSlip } from "@/lib/bet-slip";
 import { calculateTotalStake, getBetTypeMeta } from "@/lib/betting";
 import { validateSlipPurchase, type PurchaseRace } from "@/lib/demoPurchase";
@@ -24,7 +25,7 @@ export default function PurchaseController({ race, entries, items, onRemove, onP
   const submittingRef = useRef(false);
   const slipRace = { raceKind: race.raceKind, raceId: race.id };
   const current = currentRaceSlip(items, slipRace);
-  const validation = request ? validateSlipPurchase(race, entries, request.items, user?.pointBalance ?? 0) : null;
+  const validation = request && user ? validateSlipPurchase(race, entries, request.items, user.pointBalance) : null;
   const totalStake = request ? calculateTotalStake(request.items.flatMap((item) => item.combinations)) : 0;
   const totalCombinations = request?.items.reduce((count, item) => count + item.combinations.length, 0) ?? 0;
   const hasDuplicates = request ? new Set(request.items.flatMap((item) => item.combinations.map((line) => `${line.betType}:${line.selections.map((selection) => selection.horseNo).join("-")}`))).size < totalCombinations : false;
@@ -49,12 +50,12 @@ export default function PurchaseController({ race, entries, items, onRemove, onP
   }
 
   return <>
-    {!user && <p role="status">로그인하면 계정 포인트로 구매할 수 있어요.</p>}
     <BetSlip race={slipRace} items={current} onRemove={onRemove}
       onPurchase={() => { setError(null); setRequest((previous) => previous ?? { id: crypto.randomUUID(), items: structuredClone(current) }); }}
       isInvalid={(item) => !user || !!validateSlipPurchase(race, entries, [item], user?.pointBalance ?? 0)} />
     <SlipDialog open={!!request} title="구매 확인" onClose={() => { if (!submittingRef.current) setRequest(null); }} className="bet-purchase-dialog">
       {request && <>
+        {!user && <div className="bet-login-prompt" role="status"><p>로그인하면 계정 포인트로 구매할 수 있어요.</p><button className="bet-button bet-login-cta" type="button" onClick={() => beginGoogleLogin(`${window.location.pathname}${window.location.search}${window.location.hash}`)}><span aria-hidden="true">G</span> Google 계정으로 로그인</button></div>}
         <section className="bet-purchase-summary" aria-label="구매 요약">
           <p>{request.items.length}개 항목 <span>·</span> {totalCombinations}조합</p>
           <strong>{points(totalStake)}</strong>
@@ -81,7 +82,7 @@ export default function PurchaseController({ race, entries, items, onRemove, onP
         </div>
         {(error || validation) && <p role="alert" className="bet-purchase-error">{error || validation}</p>}
         <div className="bet-slip-actions bet-purchase-actions"><button className="bet-horse-dialog-close" type="button" disabled={submitting} onClick={() => setRequest(null)}>취소</button>
-          <button className="bet-button" type="button" disabled={submitting || !!validation} onClick={confirm}>{submitting ? "저장 중…" : `${points(totalStake)} 구매 확정`}</button></div>
+          <button className="bet-button" type="button" disabled={submitting || !user || !!validation} onClick={confirm}>{submitting ? "저장 중…" : !user ? "로그인 필요" : `${points(totalStake)} 구매 확정`}</button></div>
       </>}
     </SlipDialog>
   </>;

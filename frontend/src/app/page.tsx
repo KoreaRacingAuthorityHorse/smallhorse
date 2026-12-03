@@ -232,6 +232,7 @@ export default function HomePage() {
                 <br className="desktop-only" />
                 실제 돈 대신 가상 포인트로, 나만의 레이스를 시작하세요.
               </p>
+              <p className="hero-data-note">베팅 전에 경주 빅데이터로 출전마와 기록을 분석해 보세요.</p>
               <div className="hero-actions">
                 <a
                   href="#races"
@@ -240,6 +241,9 @@ export default function HomePage() {
                 >
                   예정된 경주 도전 <span aria-hidden="true">↗</span>
                 </a>
+                <Link href="/race-data" className="button button-glass button-large">
+                  경주 데이터 분석 <span aria-hidden="true">↗</span>
+                </Link>
                 <a href="#modes" className="button button-glass button-large">
                   서비스 둘러보기 <span aria-hidden="true">→</span>
                 </a>

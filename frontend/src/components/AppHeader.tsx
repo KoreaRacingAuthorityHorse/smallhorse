@@ -81,6 +81,7 @@ function HeaderTools({ onAccountOpen }: { onAccountOpen: (current: HTMLDetailsEl
 }
 
 export default function AppHeader({ active }: { active?: Section }) {
+  const user = useAuth();
   const [open, setOpen] = useState(false);
   const navRef = useRef<HTMLElement>(null);
   const toolsRef = useRef<HTMLDivElement>(null);
@@ -156,7 +157,7 @@ export default function AppHeader({ active }: { active?: Section }) {
             </details>
             <Link className={`${styles.navLink} ${cls("guide") ? styles.activeLink : ""}`} href="/tutorial" onClick={closeAll}>이용가이드</Link>
             <Link className={`${styles.navLink} ${cls("ranking") ? styles.activeLink : ""}`} href="/#ranking" onClick={closeAll}>랭킹</Link>
-            <Link className={`${styles.navLink} ${cls("dashboard") ? styles.activeLink : ""}`} href="/dashboard" onClick={closeAll}>MY DASHBOARD</Link>
+            {user && <Link className={`${styles.navLink} ${cls("dashboard") ? styles.activeLink : ""}`} href="/dashboard" onClick={closeAll}>MY DASHBOARD</Link>}
           </nav>
       <div ref={toolsRef} className={styles.tools}>
             <Suspense fallback={null}>
