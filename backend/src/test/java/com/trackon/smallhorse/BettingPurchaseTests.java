@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -109,6 +110,25 @@ class BettingPurchaseTests {
     }
 
     @Test
+    void rejectsDuplicateLineIdsAndPositionsForBetTypesWithoutPositions() throws Exception {
+        var duplicateIds = new PurchaseRequest(fixture, raceId, RaceKind.UPCOMING, List.of(
+                new Line("same-id", BetType.WIN, List.of(new Selection(1, null)), 100),
+                new Line("same-id", BetType.WIN, List.of(new Selection(1, null)), 100)));
+        var unexpectedPosition = new PurchaseRequest(fixture, raceId, RaceKind.UPCOMING, List.of(
+                new Line("win-1", BetType.WIN, List.of(new Selection(1, 1)), 100)));
+
+        mvc.perform(post("/api/bet-purchases")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.createAccessToken(userId))
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(duplicateIds)))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/bet-purchases")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.createAccessToken(userId))
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(unexpectedPosition)))
+                .andExpect(status().isBadRequest());
+        assertThat(balance(userId)).isEqualTo(1_000);
+    }
+
+    @Test
     void simultaneousRetriesReturnTheSamePurchaseWithOneDebit() throws Exception {
         ExecutorService requests = Executors.newSingleThreadExecutor();
         var transaction = transactionManager.getTransaction(new DefaultTransactionDefinition());
@@ -173,6 +193,41 @@ class BettingPurchaseTests {
         PurchasePage second = raceHistory(first.nextCursor());
         assertThat(second.items()).extracting(PurchaseListItem::id).containsExactlyElementsOf(expectedIds.subList(20, 40));
         assertThat(second.nextCursor()).isNull();
+    }
+
+    @Test
+    void purchaseHistoryUsesKoreanDateBoundariesAsExclusiveInstants() throws Exception {
+        LocalDate from = LocalDate.of(2026, 12, 3);
+        List<String> expectedIds = jdbc.sql("""
+                insert into racing.bet_purchase (purchase_id, user_id, idempotency_key, request_hash,
+                                                 race_id, race_key, race_kind, total_stake, payload, created_at)
+                select cast(md5(concat(:fixture, n)) as uuid), :userId, concat(:fixture, n), repeat('a', 64),
+                       race.race_id, race.race_key, 'upcoming', 100, cast(:payload as jsonb),
+                       cast(sample.created_at as timestamptz)
+                from racing.race cross join (values
+                    (1, '2026-12-02 14:59:59.999999+00'),
+                    (2, '2026-12-02 15:00:00+00'),
+                    (3, '2026-12-03 14:59:59.999999+00'),
+                    (4, '2026-12-03 15:00:00+00')) as sample(n, created_at)
+                where race.race_id=:raceId
+                returning cast(purchase_id as text)
+                """).param("fixture", fixture).param("userId", userId).param("raceId", raceId)
+                .param("payload", json.writeValueAsString(purchaseRequest(100).lines()))
+                .query(String.class).list();
+
+        PurchasePage page = purchaseHistory(from, from);
+        assertThat(page.totalElements()).isEqualTo(2);
+        assertThat(page.items()).extracting(PurchaseListItem::id)
+                .containsExactlyInAnyOrder(expectedIds.get(1), expectedIds.get(2));
+    }
+
+    private PurchasePage purchaseHistory(LocalDate from, LocalDate to) throws Exception {
+        byte[] response = mvc.perform(get("/api/bet-purchases")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.issue(Long.toString(userId), "Purchase test user"))
+                        .param("page", "0").param("size", "20").param("sort", "OLDEST")
+                        .param("dateBasis", "PURCHASE").param("from", from.toString()).param("to", to.toString()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        return json.readValue(response, PurchasePage.class);
     }
 
     private PurchasePage raceHistory(String cursor) throws Exception {

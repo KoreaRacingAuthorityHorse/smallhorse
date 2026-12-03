@@ -234,8 +234,9 @@ public class BettingQueryService {
                 if (from != null) query.param("fromDate", from);
                 if (to != null) query.param("toDate", to.plusDays(1));
             } else {
-                if (from != null) query.param("fromDate", from.atStartOfDay(java.time.ZoneId.of("Asia/Seoul")).toOffsetDateTime());
-                if (to != null) query.param("toDate", to.plusDays(1).atStartOfDay(java.time.ZoneId.of("Asia/Seoul")).toOffsetDateTime());
+                java.time.ZoneId korea = java.time.ZoneId.of("Asia/Seoul");
+                if (from != null) query.param("fromDate", from.atStartOfDay(korea).toInstant());
+                if (to != null) query.param("toDate", to.plusDays(1).atStartOfDay(korea).toInstant());
             }
             if (meetCode != null) query.param("meetCode", meetCode);
             if (betType != null) query.param("betType", betType.name());

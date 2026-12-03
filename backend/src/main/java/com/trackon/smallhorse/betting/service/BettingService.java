@@ -51,6 +51,7 @@ public class BettingService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public PurchaseResponse purchase(long userId, PurchaseRequest request) {
+        validateLines(request.lines());
         String idempotencyKey;
         try {
             UUID parsedId = UUID.fromString(request.requestId());
@@ -89,7 +90,11 @@ public class BettingService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "구매 조합 수를 확인해 주세요.");
         }
         long total = 0;
+        java.util.Set<String> lineIds = new java.util.HashSet<>();
         for (Line line : request.lines()) {
+            if (!lineIds.add(line.lineId())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Line IDs must be unique within a purchase.");
+            }
             if (line.unitStake() < 100 || line.unitStake() % 100 != 0) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "조합당 금액은 100P 단위여야 합니다.");
             }
@@ -112,7 +117,6 @@ public class BettingService {
                 || !race.start().isAfter(Instant.now())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "구매 가능한 예정 경주가 아닙니다.");
         }
-        validateLines(request.lines());
         List<Integer> horses = request.lines().stream().flatMap(line -> line.selections().stream())
                 .map(Selection::horseNo).distinct().toList();
         var entries = jdbc.sql("select chul_no, status_code from racing.race_entry where race_id=:raceId and chul_no in (:horses)")
@@ -150,6 +154,9 @@ public class BettingService {
             if (line.selections().size() != expected
                     || line.selections().stream().map(Selection::horseNo).distinct().count() != expected) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "조합을 확인해 주세요.");
+            }
+            if (!betType.requiresPositions() && line.selections().stream().anyMatch(selection -> selection.position() != null)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This bet type does not accept selection positions.");
             }
             if (betType.requiresPositions()
                     && (line.selections().stream().anyMatch(selection -> selection.position() == null
