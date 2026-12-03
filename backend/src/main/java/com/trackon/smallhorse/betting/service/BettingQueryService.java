@@ -65,6 +65,13 @@ public class BettingQueryService {
     }
 
     public PurchaseDetail detail(long userId, String purchaseId) {
+        try {
+            java.util.UUID parsedId = java.util.UUID.fromString(purchaseId);
+            if (!parsedId.toString().equalsIgnoreCase(purchaseId)) throw new IllegalArgumentException();
+            purchaseId = parsedId.toString();
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid purchase ID.");
+        }
         Existing row = jdbc.sql("select x.purchase_id, x.race_id, x.total_stake, x.created_at as confirmed_at, cast(x.payload as text) as lines, x.request_hash, p.point_balance, r.race_date, r.race_no, r.meet_code, c.name as meet_name, r.status as race_status, r.is_final, x.status as purchase_status from racing.bet_purchase x join racing.users p on p.id=x.user_id join racing.race r on r.race_id=x.race_id join racing.racecourse c on c.meet_code=r.meet_code where x.user_id=:user and x.purchase_id=cast(:id as uuid)")
                 .param("user", userId).param("id", purchaseId)
                 .query((rs, n) -> new Existing(rs.getObject("purchase_id", java.util.UUID.class).toString(), rs.getLong("race_id"), rs.getLong("total_stake"), rs.getTimestamp("confirmed_at").toInstant(), rs.getString("lines"), rs.getString("request_hash"), rs.getLong("point_balance"), rs.getString("race_date"), rs.getInt("race_no"), rs.getInt("meet_code"), rs.getString("meet_name"), rs.getString("race_status"), rs.getBoolean("is_final") ? "FINAL" : "PENDING", rs.getString("purchase_status")))
@@ -84,10 +91,15 @@ public class BettingQueryService {
                                           String resultStatus,
                                           String settlementStatus,
                                           String sort,
-                                          boolean includeCombinations) {
+                                          boolean includeCombinations,
+                                          String cursor) {
         if (page < 0 || size < 1 || size > 100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "페이지 범위를 확인해 주세요.");
         if (raceId != null && raceId < 1) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "경주 ID를 확인해 주세요.");
         PurchaseFilters filters = validateFilters(from, to, dateBasis, meetCode, betType, resultStatus, settlementStatus);
+        Cursor boundary = parseCursor(cursor);
+        if (boundary != null && (!"RECENT".equals(sort) || page != 0)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cursor pagination requires the first RECENT page.");
+        }
         String order = switch (sort) {
             case "RECENT" -> "p.created_at desc, p.purchase_id desc";
             case "OLDEST" -> "p.created_at asc, p.purchase_id asc";
@@ -103,6 +115,7 @@ public class BettingQueryService {
         filters.bind(countQuery);
         if (raceId != null) countQuery.param("raceId", raceId);
         long total = countQuery.query(Long.class).single();
+        String cursorFilter = boundary == null ? "" : " and (p.created_at, p.purchase_id) < (:cursorTime, cast(:cursorId as uuid))";
         var query = jdbc.sql("""
                 select p.purchase_id, p.race_id, p.total_stake, p.created_at as confirmed_at,
                        p.status as purchase_status, p.bet_kind, r.race_date, r.race_no, r.meet_code,
@@ -148,8 +161,9 @@ public class BettingQueryService {
                            ) order by combo.line_no), '[]'::jsonb)
                            from jsonb_array_elements(coalesce(p.payload->'lines', p.payload)) with ordinality as combo(line_json, line_no)
                        ) else null end as combination_details
-                """ + fromSql + " order by " + order + " limit :limit offset :offset")
+                """ + fromSql + cursorFilter + " order by " + order + " limit :limit offset :offset")
                 .param("user", userId).param("limit", size).param("offset", (long) page * size).param("includeCombinations", includeCombinations);
+        if (boundary != null) query.param("cursorTime", boundary.createdAt()).param("cursorId", boundary.purchaseId());
         if (raceId != null) query.param("raceId", raceId);
         filters.bind(query);
         List<PurchaseListItem> rows = query
@@ -162,7 +176,30 @@ public class BettingQueryService {
                         "PENDING", "SETTLED".equals(rs.getString("purchase_status")) ? "COMPLETED" : "PENDING", null,
                         parsePurchaseLines(rs.getString("combination_details"))))
                 .list();
-        return new PurchasePage(rows, page, size, total, (int) Math.ceil((double) total / size));
+        int totalPages = (int) Math.ceil((double) total / size);
+        String nextCursor = rows.size() == size && !rows.isEmpty()
+                && (boundary != null || page + 1 < totalPages)
+                ? rows.get(rows.size() - 1).confirmedAt() + "," + rows.get(rows.size() - 1).id() : null;
+        return new PurchasePage(rows, page, size, total, totalPages, nextCursor);
+    }
+
+    private record Cursor(Instant createdAt, String purchaseId) {}
+
+    private Cursor parseCursor(String value) {
+        if (value == null || value.isBlank()) return null;
+        int separator = value.indexOf(',');
+        if (separator < 1 || separator == value.length() - 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid purchase cursor.");
+        }
+        try {
+            Instant createdAt = Instant.parse(value.substring(0, separator));
+            String rawId = value.substring(separator + 1);
+            java.util.UUID id = java.util.UUID.fromString(rawId);
+            if (!id.toString().equalsIgnoreCase(rawId)) throw new IllegalArgumentException();
+            return new Cursor(createdAt, id.toString());
+        } catch (RuntimeException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid purchase cursor.");
+        }
     }
 
     private PurchaseFilters validateFilters(LocalDate from, LocalDate to, DateBasis dateBasis, Integer meetCode, BetType betType,

@@ -32,7 +32,8 @@ public final class BettingDtos {
                                    List<PurchaseLineView> combinations) {}
     public record PurchaseLineView(String lineId, String betType, long unitStake, List<PurchaseSelectionView> selections) {}
     public record PurchaseSelectionView(int horseNo, Integer position, String horseName, String jockeyName) {}
-    public record PurchasePage(List<PurchaseListItem> items, int page, int size, long totalElements, int totalPages) {}
+    public record PurchasePage(List<PurchaseListItem> items, int page, int size, long totalElements, int totalPages,
+                               String nextCursor) {}
     public record PurchaseSummary(Long raceId, long purchaseCount, long ticketCount, long totalStake, long pendingStake,
                                   long pendingSettlementCount, Long hitPurchaseCount, Long completedPayoutAmount,
                                   long finalizedRaceCount) {}

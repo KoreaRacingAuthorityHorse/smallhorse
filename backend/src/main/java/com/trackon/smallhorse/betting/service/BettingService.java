@@ -68,7 +68,9 @@ public class BettingService {
             if (!existing.getRequestHash().equals(hash(request))) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "요청 ID가 다른 구매에 이미 사용되었습니다.");
             }
-            return response(existing, user.getPointBalance());
+            long currentBalance = users.findById(userId).map(User::getPointBalance)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+            return response(existing, currentBalance);
         }
         if (!bettingEnabled) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "베팅 접수가 비활성화되어 있습니다.");
@@ -84,7 +86,10 @@ public class BettingService {
             if (line.unitStake() < 100 || line.unitStake() % 100 != 0) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "조합당 금액은 100P 단위여야 합니다.");
             }
-            total = Math.addExact(total, line.unitStake());
+            if (line.unitStake() > 100_000 - total) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Purchase total exceeds the 100,000P limit.");
+            }
+            total += line.unitStake();
         }
         if (total > 100_000) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "한 번에 최대 100,000P까지 구매할 수 있습니다.");
