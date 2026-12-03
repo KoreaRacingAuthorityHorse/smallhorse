@@ -53,13 +53,22 @@
 .statuses i { color: #713c46; font-style: normal; font-weight: 800; }
 .detail { display: inline-flex; margin-top: 3px; color: #713c46; font-size: 12px; font-weight: 800; }
 .tableWrap { width: 100%; overflow-x: auto; border: 1px solid #e8ded4; border-radius: 6px; background: #fffdf9; }
-.table { width: 100%; min-width: 980px; border-collapse: collapse; font-size: 12px; text-align: left; }
+.table { width: 100%; min-width: 980px; border-collapse: collapse; font-size: 14px; text-align: left; }
 .table th, .table td { padding: 12px 10px; border-bottom: 1px solid #eee7df; vertical-align: top; }
 .table th { background: #f8f3ed; color: #655b52; font-weight: 800; white-space: nowrap; }
 .table tbody tr:last-child td { border-bottom: 0; }
 .table td { color: #514941; }
+.tableRace { white-space: nowrap; }
 .table td a { color: #713c46; font-weight: 800; white-space: nowrap; }
-.tableCombo { min-width: 190px; max-width: 290px; overflow-wrap: anywhere; }
+.tableBet, .tableAmount { font-size: inherit; font-weight: 700; }
+.tableAmount { color: #713c46 !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tableCombo { min-width: 190px; max-width: 290px; overflow-wrap: anywhere; font-size: inherit; line-height: 1.65; }
+.tableComboList { display: grid; gap: 5px; }
+.tableComboLine { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; }
+.tableComboHorse { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.tableComboHorse > b { display: inline-grid; flex: none; place-items: center; min-width: 27px; height: 27px; padding: 0 4px; border: 1px solid #e4d6c5; border-radius: 5px; color: #702432; background: #f7f0e7; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.tableComboHorse > span { color: #514941; font-size: inherit; }
+.comboSeparator { color: #8b7d6c !important; font-weight: 700; }
 .pagination { display: flex; justify-content: center; align-items: center; gap: 16px; margin-top: 24px; }
 .pagination button { padding: 8px 12px; border: 1px solid #e8ded4; border-radius: 4px; background: #fffdf9; color: #713c46; cursor: pointer; }
 .pagination button:disabled { opacity: .45; cursor: default; }

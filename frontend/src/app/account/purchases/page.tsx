@@ -52,12 +52,34 @@ function getDateRange(preset: RangePreset) {
   }
   return { from: formatLocalDate(fromDate), to: formatLocalDate(toDate) };
 }
-function comboLabel(purchase: Purchase) {
-  return `${purchase.combinationSummary ?? "조합 요약 없음"}${purchase.combinationCount > 3 ? ` 외 ${purchase.combinationCount - 3}조합` : ""}`;
+type ComboHorseDisplay = { horseNo: string; horseName: string; jockeyName: string };
+type ComboDisplayLine = { horses: ComboHorseDisplay[]; showHorseNames?: boolean; text?: string; more?: number };
+function comboRows(purchase: Purchase): ComboDisplayLine[] {
+  const descriptions = (purchase.combinationSummary ?? "").split(/\s*\u00B7\s*/).filter(Boolean);
+  const rows: ComboDisplayLine[] = descriptions.slice(0, 1).map((description) => {
+    const betType = description.match(/^([A-Z_]+):/)?.[1];
+    const showHorseNames = betType === "WIN" || betType === "PLACE";
+    const withoutBetType = description.replace(/^[A-Z_]+:\s*/, "");
+    const picksText = withoutBetType.split(/\s+\/\s+/)[0];
+    const parsedHorses = picksText.split(/,\s*/).map((pick) => {
+      const withoutPosition = pick.replace(/^\d+\uCC29\s*/, "");
+      const jockey = withoutPosition.match(/\s+\(([^()]*)\)$/);
+      const horseText = jockey ? withoutPosition.slice(0, jockey.index).trim() : withoutPosition.trim();
+      const match = horseText.match(/^(\d+)\uBC88(?:\s+(.+))?$/);
+      return match ? { horseNo: match[1], horseName: match[2] ?? "", jockeyName: jockey?.[1] ?? "" } : null;
+    }).filter((horse): horse is ComboHorseDisplay => horse !== null);
+    const horses = parsedHorses.length ? parsedHorses : [...picksText.matchAll(/(\d+)\uBC88/g)].map((match) => ({ horseNo: match[1], horseName: "", jockeyName: "" }));
+    return horses.length
+      ? { horses, showHorseNames }
+      : { horses: [], text: withoutBetType.replace(/\s+\/\s+[\d,]+P$/, "") };
+  });
+  if (!rows.length) rows.push({ horses: [], text: "—" });
+  if (purchase.combinationCount > 1) rows.push({ horses: [], more: purchase.combinationCount - 1 });
+  return rows;
 }
 function ticketLines(purchase: Purchase): TicketLine[] {
   if (purchase.combinations?.length) return purchase.combinations;
-  const descriptions = (purchase.combinationSummary ?? "").split(" · ").filter(Boolean);
+  const descriptions = (purchase.combinationSummary ?? "").split(/\s*\u00B7\s*/).filter(Boolean);
   if (!descriptions.length) return [{ betType: "", description: "조합 요약 없음", lineId: "empty" }];
   return descriptions.map((description, index) => {
     const separator = description.indexOf(":");
@@ -281,7 +303,7 @@ export default function PurchaseHistoryPage() {
             </section>;
           })}
         </div> : <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>구매일시</th><th>경주</th><th>승식</th><th>구매 조합 요약</th><th>조합 수</th><th>구매 금액</th><th>마권 결과</th><th>정산 상태</th><th>상세</th></tr></thead><tbody>
-          {purchases.map((purchase) => <tr key={purchase.id}><td><time dateTime={purchase.confirmedAt}>{new Date(purchase.confirmedAt).toLocaleString("ko-KR")}</time></td><td>{purchase.meetName}<br />{purchase.raceDate} 제{purchase.raceNo}경주</td><td>{betLabel(purchase.betTypes)}</td><td className={styles.tableCombo}>{comboLabel(purchase)}</td><td>{purchase.combinationCount.toLocaleString("ko-KR")}</td><td>{points(purchase.totalStake)}</td><td>{statusLabel(purchase.betResultStatus, betResultStatusLabels, "판정 대기")}</td><td>{statusLabel(purchase.settlementStatus, settlementStatusLabels, "정산 대기")}</td><td><Link href={detailLink(purchase)}>보기</Link></td></tr>)}
+          {purchases.map((purchase) => <tr key={purchase.id}><td><time dateTime={purchase.confirmedAt}>{new Date(purchase.confirmedAt).toLocaleString("ko-KR")}</time></td><td className={styles.tableRace} title={`${purchase.meetName} ${purchase.raceDate} ${"\uC81C"}${purchase.raceNo}${"\uACBD\uC8FC"}`}>{purchase.meetName} {purchase.raceDate} {"\uC81C"}{purchase.raceNo}{"\uACBD\uC8FC"}</td><td className={styles.tableBet}>{betLabel(purchase.betTypes)}</td><td className={styles.tableCombo}><div className={styles.tableComboList}>{comboRows(purchase).map((line, index) => <div className={styles.tableComboLine} key={index}>{line.horses.length ? line.horses.map((horse, horseIndex) => <span className={styles.tableComboHorse} key={`${horse.horseNo}-${horseIndex}`}><b>{horse.horseNo}</b>{line.horses.length > 1 && horseIndex < line.horses.length - 1 && <span className={styles.comboSeparator}>-</span>}{line.showHorseNames && <span>{horse.horseName}{horse.jockeyName && <> - {horse.jockeyName}</>}</span>}</span>) : line.more ? <span>{`\uC678 ${line.more}\uAC1C`}</span> : line.text}</div>)}</div></td><td>{purchase.combinationCount.toLocaleString("ko-KR")}</td><td className={styles.tableAmount}>{points(purchase.totalStake)}</td><td>{statusLabel(purchase.betResultStatus, betResultStatusLabels, "\uD310\uC815 \uB300\uAE30")}</td><td>{statusLabel(purchase.settlementStatus, settlementStatusLabels, "\uC815\uC0B0 \uB300\uAE30")}</td><td><Link href={detailLink(purchase)}>{"\uBCF4\uAE30"}</Link></td></tr>)}
         </tbody></table></div>}
       </>}
 
