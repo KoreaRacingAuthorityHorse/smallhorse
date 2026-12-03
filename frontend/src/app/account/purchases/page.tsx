@@ -6,13 +6,13 @@ import AppHeader from "@/components/AppHeader";
 import { useAuth } from "@/components/auth-context";
 import PurchaseTicketCard, { type TicketLine } from "@/components/betting/PurchaseTicketCard";
 import styles from "./page.module.css";
-import { getServerPurchaseDetail, getServerPurchaseSummary, getServerPurchases, type PurchaseQuery } from "@/lib/purchase-api";
+import { getServerPurchaseSummary, getServerPurchases, type PurchaseQuery } from "@/lib/purchase-api";
 
 type Purchase = { id: string; raceId: number; raceDate: string; raceNo: number; meetCode: number; meetName: string; totalStake: number; confirmedAt: string; betTypes: string | null; combinationSummary: string | null; combinationCount: number; combinations?: TicketLine[]; raceStatus: string; raceResultStatus: string; betResultStatus: string; settlementStatus: string };
 type PurchasePage = { items: Purchase[]; page: number; size: number; totalElements: number; totalPages: number };
 type PurchaseSummary = { purchaseCount: number; ticketCount: number; totalStake: number; pendingStake: number; pendingSettlementCount: number; hitPurchaseCount: number | null; completedPayoutAmount: number | null };
 type View = "cards" | "table";
-type ResultFilter = "ALL" | "PENDING" | "HIT" | "MISS";
+type ResultFilter = "ALL" | "PENDING";
 type RangePreset = "AROUND_TODAY" | "LAST_7_DAYS" | "THIS_MONTH" | "LAST_MONTH" | "ALL" | "CUSTOM";
 
 const betNames: Record<string, string> = { WIN: "단승", PLACE: "연승", QUINELLA: "복승", EXACTA: "쌍승", QUINELLA_PLACE: "복연승", TRIO: "삼복승", TRIFECTA: "삼쌍승" };
@@ -23,7 +23,6 @@ const betResultStatusLabels: Record<string, string> = { PENDING: "판정 대기"
 const settlementStatusLabels: Record<string, string> = { PENDING: "정산 대기", COMPLETED: "정산 완료" };
 const resultTabs: { value: ResultFilter; label: string }[] = [
   { value: "ALL", label: "전체" }, { value: "PENDING", label: "결과 대기" },
-  { value: "HIT", label: "적중" }, { value: "MISS", label: "미적중" },
 ];
 
 function statusLabel(value: string, labels: Record<string, string>, fallback: string) { return labels[value] ?? fallback; }
@@ -146,20 +145,7 @@ export default function PurchaseHistoryPage() {
     const load = async () => {
       try {
         const result = await getServerPurchases(query, controller.signal) as PurchasePage;
-        let items = result.items;
-        if (view === "cards") {
-          const incomplete = items.filter((purchase) => purchase.combinationCount > (purchase.combinations?.length ?? 0));
-          const details = await Promise.allSettled(incomplete.map((purchase) => getServerPurchaseDetail(purchase.id, controller.signal)));
-          if (controller.signal.aborted) return;
-          const detailedById = new Map(incomplete.flatMap((purchase, index) => {
-            const detail = details[index];
-            return detail.status === "fulfilled" ? [[purchase.id, detail.value.lines as TicketLine[]] as const] : [];
-          }));
-          items = items.map((purchase) => ({
-            ...purchase,
-            combinations: purchase.combinations?.length ? purchase.combinations : detailedById.get(purchase.id),
-          }));
-        }
+        const items = result.items;
         if (controller.signal.aborted) return;
         setPurchases(items); setTotalPages(result.totalPages); setTotalElements(result.totalElements); setState("ready");
       } catch {

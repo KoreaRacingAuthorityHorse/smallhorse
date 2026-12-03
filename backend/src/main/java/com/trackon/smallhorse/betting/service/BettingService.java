@@ -129,8 +129,10 @@ public class BettingService {
         BetPurchase purchase = purchases.save(new BetPurchase(userId, idempotencyKey, hash(request), request.raceId(),
                 race.raceKey(), "upcoming", "upcoming", total, request.lines()));
         String purchaseId = purchase.getId().toString();
+        Instant createdAt = jdbc.sql("select created_at from racing.bet_purchase where purchase_id=:purchaseId")
+                .param("purchaseId", purchaseId).query(Instant.class).single();
         ledger.save(new PointLedger(userId, -total, balance, "BET_PURCHASE", "PURCHASE", purchaseId));
-        return new PurchaseResponse(purchaseId, request.raceId(), total, Instant.now(), balance, request.lines(), "PENDING");
+        return new PurchaseResponse(purchaseId, request.raceId(), total, createdAt, balance, request.lines(), "PENDING");
     }
 
     private record RaceState(String status, Instant start, String raceKey) {}

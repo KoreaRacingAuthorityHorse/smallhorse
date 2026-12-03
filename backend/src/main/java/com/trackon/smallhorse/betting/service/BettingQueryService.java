@@ -211,7 +211,7 @@ public class BettingQueryService {
                                             String resultStatus, String settlementStatus) {
         if (from != null && to != null && from.isAfter(to)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "조회 기간을 확인해 주세요.");
         if (meetCode != null && !List.of(1, 2, 3).contains(meetCode)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "경마장을 확인해 주세요.");
-        if (!List.of("ALL", "PENDING", "HIT", "MISS").contains(resultStatus) || !List.of("ALL", "PENDING", "COMPLETED").contains(settlementStatus)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "결과 필터를 확인해 주세요.");
+        if (!List.of("ALL", "PENDING").contains(resultStatus) || !List.of("ALL", "PENDING", "COMPLETED").contains(settlementStatus)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "결과 필터를 확인해 주세요.");
         return new PurchaseFilters(from, to, dateBasis, meetCode, betType, resultStatus, settlementStatus);
     }
 
@@ -224,8 +224,8 @@ public class BettingQueryService {
             if (meetCode != null) sql.append(" and r.meet_code = :meetCode");
             if (betType != null) sql.append(" and exists (select 1 from jsonb_array_elements(coalesce(p.payload->'lines', p.payload)) elem where elem->>'betType' = :betType)");
             if ("PENDING".equals(resultStatus)) sql.append(" and not r.is_final");
-            // 결과 판정·정산 내역이 구매 테이블에 없으므로 근거 없는 hit/miss/completed 판정은 노출하지 않는다.
-            if ("HIT".equals(resultStatus) || "MISS".equals(resultStatus) || "COMPLETED".equals(settlementStatus)) sql.append(" and false");
+            // Bet outcomes are not stored yet; settlement completion is represented by the purchase status.
+            if ("COMPLETED".equals(settlementStatus)) sql.append(" and p.status = 'SETTLED'");
             if ("PENDING".equals(settlementStatus)) sql.append(" and p.status <> 'SETTLED'");
             return sql.toString();
         }

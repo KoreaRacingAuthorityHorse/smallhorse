@@ -14,7 +14,7 @@ export class PurchaseApiError extends Error {
 
 export type PurchaseQuery = {
   page?: number; size?: number; from?: string; to?: string; dateBasis?: "PURCHASE" | "RACE"; meetCode?: number;
-  betType?: string; resultStatus?: "ALL" | "PENDING" | "HIT" | "MISS";
+  betType?: string; resultStatus?: "ALL" | "PENDING";
   settlementStatus?: "ALL" | "PENDING" | "COMPLETED";
   sort?: "RECENT" | "OLDEST" | "AMOUNT";
   includeCombinations?: boolean;
