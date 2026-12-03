@@ -16,6 +16,8 @@ import tools.jackson.databind.ObjectMapper;
 import com.trackon.smallhorse.user.User;
 import com.trackon.smallhorse.user.UserRepository;
 import com.trackon.smallhorse.betting.domain.BetPurchase;
+import com.trackon.smallhorse.betting.domain.BetType;
+import com.trackon.smallhorse.betting.domain.DateBasis;
 import com.trackon.smallhorse.betting.dto.BettingDtos.*;
 
 @Service
@@ -34,9 +36,9 @@ public class BettingQueryService {
                                    Long raceId,
                                    LocalDate from,
                                    LocalDate to,
-                                   String dateBasis,
+                                   DateBasis dateBasis,
                                    Integer meetCode,
-                                   String betType,
+                                   BetType betType,
                                    String resultStatus,
                                    String settlementStatus) {
         if (raceId != null && raceId < 1) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "경주 ID를 확인해 주세요.");
@@ -76,9 +78,9 @@ public class BettingQueryService {
                                           int size,
                                           LocalDate from,
                                           LocalDate to,
-                                          String dateBasis,
+                                          DateBasis dateBasis,
                                           Integer meetCode,
-                                          String betType,
+                                          BetType betType,
                                           String resultStatus,
                                           String settlementStatus,
                                           String sort,
@@ -163,20 +165,18 @@ public class BettingQueryService {
         return new PurchasePage(rows, page, size, total, (int) Math.ceil((double) total / size));
     }
 
-    private PurchaseFilters validateFilters(LocalDate from, LocalDate to, String dateBasis, Integer meetCode, String betType,
+    private PurchaseFilters validateFilters(LocalDate from, LocalDate to, DateBasis dateBasis, Integer meetCode, BetType betType,
                                             String resultStatus, String settlementStatus) {
         if (from != null && to != null && from.isAfter(to)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "조회 기간을 확인해 주세요.");
         if (meetCode != null && !List.of(1, 2, 3).contains(meetCode)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "경마장을 확인해 주세요.");
-        if (betType != null && !List.of("WIN", "PLACE", "QUINELLA", "EXACTA", "QUINELLA_PLACE", "TRIO", "TRIFECTA").contains(betType)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "승식을 확인해 주세요.");
         if (!List.of("ALL", "PENDING", "HIT", "MISS").contains(resultStatus) || !List.of("ALL", "PENDING", "COMPLETED").contains(settlementStatus)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "결과 필터를 확인해 주세요.");
-        if (!List.of("PURCHASE", "RACE").contains(dateBasis)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid date basis.");
         return new PurchaseFilters(from, to, dateBasis, meetCode, betType, resultStatus, settlementStatus);
     }
 
-    private record PurchaseFilters(LocalDate from, LocalDate to, String dateBasis, Integer meetCode, String betType, String resultStatus, String settlementStatus) {
+    private record PurchaseFilters(LocalDate from, LocalDate to, DateBasis dateBasis, Integer meetCode, BetType betType, String resultStatus, String settlementStatus) {
         String sql() {
             StringBuilder sql = new StringBuilder();
-            String dateColumn = "RACE".equals(dateBasis) ? "r.race_date" : "p.created_at";
+            String dateColumn = dateBasis == DateBasis.RACE ? "r.race_date" : "p.created_at";
             if (from != null) sql.append(" and ").append(dateColumn).append(" >= :fromDate");
             if (to != null) sql.append(" and ").append(dateColumn).append(" < :toDate");
             if (meetCode != null) sql.append(" and r.meet_code = :meetCode");
@@ -188,7 +188,7 @@ public class BettingQueryService {
             return sql.toString();
         }
         void bind(org.springframework.jdbc.core.simple.JdbcClient.StatementSpec query) {
-            if ("RACE".equals(dateBasis)) {
+            if (dateBasis == DateBasis.RACE) {
                 if (from != null) query.param("fromDate", from);
                 if (to != null) query.param("toDate", to.plusDays(1));
             } else {
@@ -196,7 +196,7 @@ public class BettingQueryService {
                 if (to != null) query.param("toDate", to.plusDays(1).atStartOfDay(java.time.ZoneId.of("Asia/Seoul")).toOffsetDateTime());
             }
             if (meetCode != null) query.param("meetCode", meetCode);
-            if (betType != null) query.param("betType", betType);
+            if (betType != null) query.param("betType", betType.name());
         }
     }
 

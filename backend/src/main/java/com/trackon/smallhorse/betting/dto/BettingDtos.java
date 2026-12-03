@@ -8,13 +8,14 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import com.trackon.smallhorse.betting.domain.BetType;
 
 public final class BettingDtos {
     private BettingDtos() {}
 
     public record PurchaseRequest(@NotBlank String requestId, @Positive long raceId, @NotNull RaceKind raceKind,
                                   @NotEmpty List<@NotNull @Valid Line> lines) {}
-    public record Line(@NotBlank String lineId, @NotBlank String betType,
+    public record Line(@NotBlank String lineId, @NotNull BetType betType,
                        @NotNull List<@NotNull @Valid Selection> selections, @Positive long unitStake) {}
     public record Selection(@Positive int horseNo, Integer position) {}
     public enum RaceKind { UPCOMING }

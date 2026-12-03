@@ -13,6 +13,7 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import com.trackon.smallhorse.betting.domain.BetPurchase;
+import com.trackon.smallhorse.betting.domain.BetType;
 import com.trackon.smallhorse.betting.domain.PointLedger;
 import com.trackon.smallhorse.betting.dto.BettingDtos.Line;
 import com.trackon.smallhorse.betting.dto.BettingDtos.PurchaseRequest;
@@ -21,15 +22,13 @@ import com.trackon.smallhorse.betting.dto.BettingDtos.RaceKind;
 import com.trackon.smallhorse.betting.dto.BettingDtos.Selection;
 import com.trackon.smallhorse.betting.repository.BetPurchaseRepository;
 import com.trackon.smallhorse.betting.repository.PointLedgerRepository;
+import com.trackon.smallhorse.race.EntryStatus;
 import com.trackon.smallhorse.user.User;
 import com.trackon.smallhorse.user.UserRepository;
 
 @Service
 public class BettingService {
     private static final int MAX_PURCHASE_LINES = 1_000;
-    private static final List<String> INELIGIBLE_ENTRY_STATUSES =
-            List.of("SCRATCHED", "EXCLUDED", "START_EXCLUDED", "RACE_CANCELLED", "RACE_VOID");
-
     private final JdbcClient jdbc;
     private final UserRepository users;
     private final BetPurchaseRepository purchases;
@@ -106,7 +105,7 @@ public class BettingService {
         var entries = jdbc.sql("select chul_no, status_code from racing.race_entry where race_id=:raceId and chul_no in (:horses)")
                 .param("raceId", request.raceId()).param("horses", horses)
                 .query((rs, row) -> new EntryState(rs.getInt("chul_no"), rs.getString("status_code"))).list();
-        var eligible = entries.stream().filter(entry -> !INELIGIBLE_ENTRY_STATUSES.contains(entry.status()))
+        var eligible = entries.stream().filter(entry -> EntryStatus.isEligibleForBetting(entry.status()))
                 .map(EntryState::horseNo).collect(java.util.stream.Collectors.toSet());
         if (eligible.size() != horses.size()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "선택한 출전마 중 구매할 수 없는 말이 있습니다.");
@@ -132,17 +131,13 @@ public class BettingService {
 
     private void validateLines(List<Line> lines) {
         for (Line line : lines) {
-            int expected = switch (line.betType()) {
-                case "WIN", "PLACE" -> 1;
-                case "QUINELLA", "EXACTA", "QUINELLA_PLACE" -> 2;
-                case "TRIO", "TRIFECTA" -> 3;
-                default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "베팅 종류가 올바르지 않습니다.");
-            };
+            BetType betType = line.betType();
+            int expected = betType.selectionCount();
             if (line.selections().size() != expected
                     || line.selections().stream().map(Selection::horseNo).distinct().count() != expected) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "조합을 확인해 주세요.");
             }
-            if ((line.betType().equals("EXACTA") || line.betType().equals("TRIFECTA"))
+            if (betType.requiresPositions()
                     && (line.selections().stream().anyMatch(selection -> selection.position() == null
                     || selection.position() < 1 || selection.position() > expected)
                     || line.selections().stream().map(Selection::position).distinct().count() != expected)) {

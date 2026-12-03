@@ -17,6 +17,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.trackon.smallhorse.betting.dto.BettingDtos.*;
+import com.trackon.smallhorse.betting.domain.BetType;
+import com.trackon.smallhorse.betting.domain.DateBasis;
 import com.trackon.smallhorse.betting.service.BettingQueryService;
 import com.trackon.smallhorse.betting.service.BettingService;
 
@@ -41,9 +43,9 @@ public class PurchaseController {
                                    @RequestParam(required = false) Long raceId,
                                    @RequestParam(required = false) LocalDate from,
                                    @RequestParam(required = false) LocalDate to,
-                                   @RequestParam(defaultValue = "PURCHASE") String dateBasis,
+                                   @RequestParam(defaultValue = "PURCHASE") DateBasis dateBasis,
                                    @RequestParam(required = false) Integer meetCode,
-                                   @RequestParam(required = false) String betType,
+                                   @RequestParam(required = false) BetType betType,
                                    @RequestParam(defaultValue = "ALL") String resultStatus,
                                    @RequestParam(defaultValue = "ALL") String settlementStatus) {
         return queryService.summary(userId(jwt), raceId, from, to, dateBasis, meetCode, betType, resultStatus, settlementStatus);
@@ -61,9 +63,9 @@ public class PurchaseController {
                                 @RequestParam(defaultValue = "20") int size,
                                 @RequestParam(required = false) LocalDate from,
                                 @RequestParam(required = false) LocalDate to,
-                                @RequestParam(defaultValue = "PURCHASE") String dateBasis,
+                                @RequestParam(defaultValue = "PURCHASE") DateBasis dateBasis,
                                 @RequestParam(required = false) Integer meetCode,
-                                @RequestParam(required = false) String betType,
+                                @RequestParam(required = false) BetType betType,
                                 @RequestParam(defaultValue = "ALL") String resultStatus,
                                 @RequestParam(defaultValue = "ALL") String settlementStatus,
                                 @RequestParam(defaultValue = "RECENT") String sort,
