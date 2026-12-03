@@ -1,0 +1,45 @@
+.purchase { overflow: hidden; margin: 0; border: 1px solid #e3d9ca; border-radius: 13px; color: #332b26; background: #fffdf8; }
+.purchase + .purchase { margin-top: -1px; border-top-style: dashed; }
+.recent { position: relative; z-index: 1; border-color: #c7b28f; background: #fffdf8; }
+.purchaseHead { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px 7px; }
+.race { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; color: #30251f; font-size: 12px; font-weight: 800; }
+.headBetNames { color: #702432; font-size: 12px; font-weight: 850; }
+.race > b { flex: none; padding: 3px 6px; border-radius: 999px; color: #702432; background: #f2e8dc; font-size: 9px; }
+.purchaseHead time { flex: none; color: #8b7d6c; font-size: 10px; }
+.singleLine { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 14px 14px; }
+.betName, .comboBet { color: #702432; font-size: 11px; font-weight: 850; white-space: nowrap; }
+.horses { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 12px; min-width: 0; }
+.horse { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.number { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 7px; color: #fffaf5; background: #702432; font-size: 15px; font-variant-numeric: tabular-nums; }
+.identity { display: grid; gap: 1px; min-width: 0; }
+.identity strong { overflow: hidden; color: #30251f; font-size: 15px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+.identity small { overflow: hidden; color: #82786d; font-size: 10px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+.amount { color: #702432; font-size: 15px; font-weight: 850; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.combinationSummary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; padding: 7px 13px 12px; }
+.combinationSummary > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.count { color: #71675b; font-size: 12px; font-weight: 700; }
+.expand { grid-column: 1; justify-self: start; display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; color: #702432; background: transparent; font: inherit; font-size: 11px; font-weight: 800; cursor: pointer; }
+.expand span { font-size: 15px; line-height: 1; }
+.combinationSummary > .amount { grid-column: 2; grid-row: 1 / span 2; }
+.combinations { display: grid; border-top: 1px dashed #e6ddcf; background: #fcfaf5; }
+.comboLine { display: grid; grid-template-columns: minmax(0, 1fr) 70px; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px dashed #e6ddcf; }
+.comboLine:last-child { border-bottom: 0; }
+.comboBet { font-size: 10px; white-space: normal; }
+.horseCompact { flex: 1 1 0; gap: 6px; min-width: 0; }
+.horseCompact .number { width: 28px; height: 28px; border-radius: 6px; font-size: 13px; }
+.horseCompact .identity { flex: 1; min-width: 0; }
+.horseCompact .identity strong, .horseCompact .identity small { max-width: 100%; }
+.horseCompact .identity strong { max-width: 100%; font-size: 12px; }
+.horseCompact .identity small { font-size: 9px; }
+.comboAmount { justify-self: end; min-width: 70px; color: #702432; font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.detail { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px; border-top: 1px dashed #e3d9ca; color: #702432; background: #fbf8f2; font-size: 11px; font-weight: 750; text-decoration: none; }
+.detail:hover { background: #f7f1e7; }
+.detail span { font-size: 14px; }
+
+@media (max-width: 420px) {
+  .singleLine { grid-template-columns: minmax(0, 1fr) auto; }
+  .comboLine { grid-template-columns: minmax(0, 1fr) 64px; gap: 6px; padding-inline: 10px; }
+  .comboAmount { min-width: 64px; }
+  .horseCompact { gap: 4px; }
+  .horseCompact .number { width: 24px; height: 24px; font-size: 11px; }
+}

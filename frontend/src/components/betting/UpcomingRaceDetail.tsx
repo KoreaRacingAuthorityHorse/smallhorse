@@ -5,6 +5,35 @@ import { useRouter } from "next/navigation";
 import AppHeader from "@/components/AppHeader";
 import RaceBettingClient from "@/components/betting/RaceBettingClient";
 import { getUpcomingRaceDetail } from "@/lib/upcoming-races";
+import styles from "./UpcomingRaceDetail.module.css";
+
+function UpcomingRaceSkeleton() {
+  return <div className={styles.skeleton} aria-hidden="true">
+    <div className={styles.heading}>
+      <div className={styles.headingText}>
+        <span className={`${styles.block} ${styles.eyebrow}`} />
+        <span className={`${styles.block} ${styles.title}`} />
+        <span className={`${styles.block} ${styles.meta}`} />
+      </div>
+      <span className={`${styles.block} ${styles.status}`} />
+    </div>
+    <div className={styles.layout}>
+      <section className={`bet-panel ${styles.panel}`}>
+        <div className={styles.sectionHead}><div><span className={`${styles.block} ${styles.eyebrow}`} /><span className={`${styles.block} ${styles.sectionTitle}`} /></div></div>
+        <div className={styles.table}>
+          <div className={`${styles.tableRow} ${styles.tableHeader}`}><i /><i /><i /><i /><i /></div>
+          {Array.from({ length: 8 }, (_, index) => <div className={styles.tableRow} key={index}><i /><i /><i /><i /><i /></div>)}
+        </div>
+      </section>
+      <aside className={`bet-panel ${styles.sidebar}`}>
+        <span className={`${styles.block} ${styles.sectionTitle}`} />
+        <span className={`${styles.block} ${styles.sideLine}`} />
+        <span className={`${styles.block} ${styles.sideLine}`} />
+        <span className={`${styles.block} ${styles.sideButton}`} />
+      </aside>
+    </div>
+  </div>;
+}
 
 export default function UpcomingRaceDetail({ raceId }: { raceId: string }) {
   const router = useRouter();
@@ -29,7 +58,7 @@ export default function UpcomingRaceDetail({ raceId }: { raceId: string }) {
   return <div className="bet-page"><AppHeader active="bet-upcoming" /><main className="bet-main"><div className="bet-container">
     <button className="bet-back" type="button" onClick={() => router.push("/#races")}>← 경주 목록으로</button>
     <section className="bet-panel" aria-live="polite" aria-busy={state.kind === "loading"}>
-      {state.kind === "loading" ? <p>실제 DB에서 경주와 출전마를 불러오는 중입니다.</p>
+      {state.kind === "loading" ? <UpcomingRaceSkeleton />
         : state.kind === "empty" ? <><h1>출전마 정보가 없습니다.</h1><p>출전표가 등록된 뒤 다시 확인해 주세요.</p></>
           : <><h1>{state.message}</h1><p>API 연결과 경주 ID를 확인한 뒤 다시 시도해 주세요.</p><div className="bet-slip-actions">
             <button className="bet-button" type="button" onClick={() => { setState({ kind: "loading" }); setAttempt((value) => value + 1); }}>다시 시도</button>

@@ -92,10 +92,30 @@ export default function PurchaseResultPage({ params }: { params: Promise<{ kind:
 
   return <div className="bet-page"><AppHeader active="bet-upcoming" /><main className="bet-main"><div className="bet-container">
     <Link className="bet-back" href="/dashboard">← 대시보드</Link>
-    {view.status === "loading" && <p role="status">구매 결과를 불러오는 중입니다.</p>}
+    {view.status === "loading" && <section className={styles.loading} role="status" aria-label="구매 결과 불러오는 중" aria-busy="true">
+      <div className={styles.loadingHeading}><i /><i /><i /></div>
+      <div className={styles.loadingGrid}><div className={styles.loadingMain}><i /><i /><i /><i /></div><div className={styles.loadingSide}><i /><i /><i /></div></div>
+      <div className={styles.loadingTable}><i /><i /><i /><i /><i /></div>
+    </section>}
     {view.status === "missing" && <section className="bet-panel"><h1>구매 기록을 불러오지 못했습니다</h1><p>{view.message}</p>{view.source === "browser" && <p className="bet-muted">지난 경주 모의베팅 기록은 구매한 브라우저에 저장됩니다.</p>}</section>}
-    {view.status === "pending" && <section className="bet-panel"><p className="bet-eyebrow">PURCHASE RECEIPT</p><h1>결과 대기</h1><p>구매가 접수되었습니다. 실제 결과가 확정되기 전까지 순위와 정산은 표시되지 않습니다.</p><p>구매 ID: {view.purchase.id} · 구매액 {formatPoints(view.purchase.totalStake)}P</p></section>}
-    {view.status === "pending" && <section className="bet-panel"><h2>구매 당시 조합</h2><p>조합 {view.purchase.combinations.length}개</p><ul>{view.purchase.combinations.map((line, index) => <li key={`${line.betType}-${index}`}><strong>{line.betType}</strong>: {line.selections.map((selection) => (selection.position ? selection.position + "착 " : "") + selection.horseNo + "번").join(", ")} · {formatPoints(line.unitStake)}P</li>)}</ul><Link href={"/betting/upcoming/" + view.purchase.raceId}>경주 상세 보기</Link></section>}
+    {view.status === "pending" && <section className={styles.receipt} aria-labelledby="receipt-title">
+      <header className={styles.receiptHeader}>
+        <div><p className={styles.receiptEyebrow}>TRACK:ON · PURCHASE RECEIPT</p><h1 id="receipt-title">마권 상세</h1><p className={styles.receiptLead}>구매가 접수되었습니다. 경주 결과가 확정되면 마권을 정산합니다.</p></div>
+        <span className={styles.pendingBadge}><i /> 정산 대기</span>
+      </header>
+      <div className={styles.receiptMeta}>
+        <div><span>구매 번호</span><strong title={view.purchase.id}>{view.purchase.id}</strong></div>
+        <div><span>구매 시각</span><strong>{new Date(view.purchase.confirmedAt).toLocaleString("ko-KR", { dateStyle: "medium", timeStyle: "short" })}</strong></div>
+        <div className={styles.total}><span>총 구매 금액</span><strong>{formatPoints(view.purchase.totalStake)}<small>P</small></strong></div>
+      </div>
+      <div className={styles.receiptSectionHead}><div><p>YOUR PICKS</p><h2>구매 당시 조합</h2></div><span>{view.purchase.combinations.length}개 조합</span></div>
+      <ol className={styles.receiptLines}>{view.purchase.combinations.map((line, index) => <li key={`${line.betType}-${index}`}>
+        <span className={styles.lineIndex}>{String(index + 1).padStart(2, "0")}</span>
+        <div className={styles.lineDetails}><strong>{line.betType}</strong><p>{line.selections.map((selection) => <span key={`${selection.position ?? "pick"}-${selection.horseNo}`}>{selection.position && <b>{selection.position}착</b>}{selection.horseNo}번</span>)}</p></div>
+        <strong className={styles.lineStake}>{formatPoints(line.unitStake)}<small>P</small></strong>
+      </li>)}</ol>
+      <footer className={styles.receiptFooter}><p>경주 결과가 확정되면 정산 상태가 업데이트됩니다.</p><Link className={styles.receiptLink} href={"/betting/upcoming/" + view.purchase.raceId}>경주 상세 보기 <span aria-hidden="true">↗</span></Link></footer>
+    </section>}
     {view.status === "unavailable" && <section className="bet-panel"><h1>결과를 확인할 수 없습니다</h1><p>결과 자료가 완전하지 않아 정산을 보류했습니다.</p><ul>{view.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul><p>구매 ID: {view.purchase.id}</p></section>}
     {view.status === "settled" && <SettledResult purchaseId={view.purchase.id} reveal={view.reveal} race={view.race} settlement={view.settlement} stats={view.stats} />}
   </div></main></div>;

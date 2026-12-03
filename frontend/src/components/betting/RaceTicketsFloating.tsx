@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import styles from "./RaceTicketsFloating.module.css";
-import PurchaseTicketCard from "./PurchaseTicketCard";
+import FloatingPurchaseReceipt from "./FloatingPurchaseReceipt";
 import type { RaceEntry } from "@/types/racing";
 
 type PurchaseLine = { lineId: string; betType: string; selections: { horseNo: number; position: number | null }[]; unitStake: number };
@@ -40,14 +40,9 @@ function RaceTicketsFloatingInstance({ raceId, raceLabel, entries, userId, refre
       return { ...selection, horseName: entry?.horseName, jockeyName: entry?.jockeyName };
     }),
   }));
-  const ticketCards = (items: Purchase[]) => items.flatMap((purchase) => ticketLines(purchase).map((line, lineIndex, lines) => ({
-    purchase,
-    line,
-    lineIndex,
-    lineCount: lines.length,
-  })));
-  const recentCards = ticketCards(recentPurchases);
-  const previousCards = ticketCards(previousPurchases);
+  const recentReceipts = recentPurchases.map((purchase) => ({ purchase, lines: ticketLines(purchase) }));
+  const previousReceipts = previousPurchases.map((purchase) => ({ purchase, lines: ticketLines(purchase) }));
+  const raceTitle = raceLabel.replace(/(\d+)경주$/, (_, number: string) => number.padStart(2, "0")).replace(/경주$/, "").trim();
   const activeKey = useRef(requestKey);
 
   const load = useCallback(async (signal: AbortSignal) => {
@@ -135,17 +130,16 @@ function RaceTicketsFloatingInstance({ raceId, raceLabel, entries, userId, refre
     </button>
     {open && <div className={styles.backdrop} onMouseDown={(event) => { if (event.target === event.currentTarget) { setOpen(false); trigger.current?.focus(); } }}>
       <section ref={panel} id="race-tickets-panel" className={styles.panel} role="dialog" aria-modal="true" aria-labelledby="race-tickets-title" tabIndex={-1}>
-        <header className={styles.header}><div><p>UPCOMING RACE · #{raceId}</p><h2 id="race-tickets-title">내 마권 <span>{summary?.ticketCount ?? 0}장</span></h2></div><button type="button" className={styles.close} onClick={() => { setOpen(false); trigger.current?.focus(); }} aria-label="마권 패널 닫기">×</button></header>
+        <header className={styles.header}><div><p>UPCOMING RACE · #{raceId}</p><h2 id="race-tickets-title">{raceTitle} 구매내역</h2><p className={styles.headerSummary}>{summary ? `${summary.purchaseCount}회 구매 · 총 ${summary.ticketCount}장` : "구매 내역을 불러오는 중입니다."}</p></div><button type="button" className={styles.close} onClick={() => { setOpen(false); trigger.current?.focus(); }} aria-label="마권 패널 닫기">×</button></header>
         {state === "loading" && <p className={styles.message} role="status">마권 수를 불러오는 중입니다.</p>}
         {state === "error" && <div className={styles.message} role="alert"><p>현재 경주의 마권 수를 불러오지 못했습니다.</p><button type="button" onClick={() => setRetry((value) => value + 1)}>다시 시도</button></div>}
         {state === "ready" && summary && <>
-          <p className={styles.summary}>{summary.purchaseCount}회 구매 · 총 {summary.ticketCount}장</p>
           <div className={styles.list}>
-            {recentCards.length > 0 && <section className={styles.group} aria-labelledby="recent-tickets-title"><h3 id="recent-tickets-title">방금 구매한 마권 <span>({recentCards.length}장)</span></h3>
-            {recentCards.map(({ purchase, line, lineIndex, lineCount }, index) => <PurchaseTicketCard key={`${purchase.id}-${line.lineId}`} ticketNumber={`${String(index + 1).padStart(3, "0")}${lineCount > 1 ? `-${String(lineIndex + 1).padStart(2, "0")}` : ""}`} raceLabel={raceLabel} confirmedAt={purchase.confirmedAt} totalStake={lineCount > 1 ? line.unitStake : purchase.totalStake} href={`/betting/upcoming/${raceId}/result/${encodeURIComponent(purchase.id)}`} lines={[lineCount > 1 ? { ...line, unitStake: undefined } : line]} combinationCount={1} combinationPurchase={lineCount > 1} combinationIndex={lineCount > 1 ? lineIndex + 1 : undefined} purchaseCombinationCount={lineCount > 1 ? lineCount : undefined} amountLabel={lineCount > 1 ? "조합 금액" : "총"} recent />)}
+            {recentReceipts.length > 0 && <section className={styles.group} aria-labelledby="recent-tickets-title"><h3 id="recent-tickets-title">방금 구매한 마권 <span>({recentReceipts.length}건)</span></h3>
+            {recentReceipts.map(({ purchase, lines }) => <FloatingPurchaseReceipt key={purchase.id} confirmedAt={purchase.confirmedAt} totalStake={purchase.totalStake} href={`/betting/upcoming/${raceId}/result/${encodeURIComponent(purchase.id)}`} lines={lines} recent />)}
             </section>}
-            {previousCards.length > 0 && <section className={styles.group} aria-labelledby="previous-tickets-title">{recentCards.length > 0 && <h3 id="previous-tickets-title">이전 구매 내역</h3>}
-            {previousCards.map(({ purchase, line, lineIndex, lineCount }, index) => <PurchaseTicketCard key={`${purchase.id}-${line.lineId}`} ticketNumber={`${String(index + recentCards.length + 1).padStart(3, "0")}${lineCount > 1 ? `-${String(lineIndex + 1).padStart(2, "0")}` : ""}`} raceLabel={raceLabel} confirmedAt={purchase.confirmedAt} totalStake={lineCount > 1 ? line.unitStake : purchase.totalStake} href={`/betting/upcoming/${raceId}/result/${encodeURIComponent(purchase.id)}`} lines={[lineCount > 1 ? { ...line, unitStake: undefined } : line]} combinationCount={1} combinationPurchase={lineCount > 1} combinationIndex={lineCount > 1 ? lineIndex + 1 : undefined} purchaseCombinationCount={lineCount > 1 ? lineCount : undefined} amountLabel={lineCount > 1 ? "조합 금액" : "총"} />)}
+            {previousReceipts.length > 0 && <section className={styles.group} aria-labelledby="previous-tickets-title">{recentReceipts.length > 0 && <h3 id="previous-tickets-title">이전 구매 내역</h3>}
+            {previousReceipts.map(({ purchase, lines }) => <FloatingPurchaseReceipt key={purchase.id} confirmedAt={purchase.confirmedAt} totalStake={purchase.totalStake} href={`/betting/upcoming/${raceId}/result/${encodeURIComponent(purchase.id)}`} lines={lines} />)}
             </section>}
             {listState === "loading" && <p className={styles.message} role="status">내역을 불러오는 중입니다.</p>}
             {listState === "error" && <div className={styles.message} role="alert"><p>내역을 불러오지 못했습니다.</p><button type="button" onClick={() => void fetchAll()}>다시 시도</button></div>}
