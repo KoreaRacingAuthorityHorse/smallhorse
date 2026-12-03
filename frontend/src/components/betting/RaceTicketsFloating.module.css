@@ -2,9 +2,13 @@
 .trigger b { display: grid; min-width: 27px; height: 27px; place-items: center; padding: 0 6px; border-radius: 999px; color: #781d2d; background: #fff; font-size: 13px; }
 .icon { font-size: 21px; line-height: 1; }
 .backdrop { position: fixed; z-index: 80; inset: 0; display: flex; justify-content: flex-end; align-items: flex-end; background: #11182766; animation: backdrop-in 180ms ease-out both; }
+.backdropClosing { animation: backdrop-out 260ms ease-in both; pointer-events: none; }
 .panel { display: flex; flex-direction: column; width: min(460px, 100%); height: min(760px, 90dvh); max-height: calc(100dvh - env(safe-area-inset-top)); margin: 18px; padding: 0; overflow: hidden; border: 1px solid #e2d8ca; border-radius: 20px; outline: none; background: #fffdf8; box-shadow: 0 12px 38px #2d1a201f; animation: panel-expand-up 360ms cubic-bezier(.2,.75,.25,1) both; transform-origin: center bottom; }
+.panelClosing { animation: panel-collapse-down 260ms cubic-bezier(.4,0,.7,.2) both; transform-origin: right bottom; }
 @keyframes backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes backdrop-out { from { opacity: 1; } to { opacity: 0; } }
 @keyframes panel-expand-up { from { opacity: .75; transform: translateY(38px) scaleY(.96); } to { opacity: 1; transform: translateY(0) scaleY(1); } }
+@keyframes panel-collapse-down { from { opacity: 1; transform: translateY(0) scale(1); } to { opacity: 0; transform: translate(24px, 76px) scale(.24, .08); } }
 .header { flex: none; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 24px 22px 21px; color: #fffaf5; background: #581827; }
 .header > div { min-width: 0; }
 .header p { margin: 0 0 8px; color: #d6bdad; font-size: 9px; font-weight: 700; letter-spacing: .16em; }
