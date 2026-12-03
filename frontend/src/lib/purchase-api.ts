@@ -5,7 +5,7 @@ import type { BetPurchase, BetSlipItem } from "@/types/racing";
 const apiBase = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "http://localhost:8080";
 
 export type PurchaseQuery = {
-  page?: number; size?: number; from?: string; to?: string; meetCode?: number;
+  page?: number; size?: number; from?: string; to?: string; dateBasis?: "PURCHASE" | "RACE"; meetCode?: number;
   betType?: string; resultStatus?: "ALL" | "PENDING" | "HIT" | "MISS";
   settlementStatus?: "ALL" | "PENDING" | "COMPLETED";
   sort?: "RECENT" | "OLDEST" | "AMOUNT";

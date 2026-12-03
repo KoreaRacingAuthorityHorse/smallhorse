@@ -10,11 +10,13 @@ import { readPurchaseSnapshot, savePurchaseSettlement, type StoredPurchaseSnapsh
 import { settleAndCreditPurchase, type PurchaseSettlement } from "@/lib/past-race/settle-purchase";
 import type { BlindRace, LearningStats, RaceReveal } from "@/lib/past-race/types";
 import type { BetPurchase } from "@/types/racing";
+import { getBetTypeMeta } from "@/lib/betting";
+import { getUpcomingRaceDetail } from "@/lib/upcoming-races";
 import styles from "./result.module.css";
 import "../../../../../races/[id]/racing.css";
 
 type Settled = Extract<PurchaseSettlement, { status: "settled" }>;
-type ViewState = { status: "loading" } | { status: "missing"; message: string; source: "server" | "browser" } | { status: "pending"; purchase: BetPurchase } |
+type ViewState = { status: "loading" } | { status: "missing"; message: string; source: "server" | "browser" } | { status: "pending"; purchase: BetPurchase; entries: Map<number, { horseName: string; jockeyName: string }> } |
   { status: "settled"; purchase: BetPurchase; reveal: RaceReveal; race: BlindRace; settlement: Settled; stats: LearningStats | null } |
   { status: "unavailable"; purchase: BetPurchase; reasons: string[] };
 
@@ -58,7 +60,9 @@ export default function PurchaseResultPage({ params }: { params: Promise<{ kind:
           return;
         }
         if (kind === "upcoming") {
-          if (active) setView({ status: "pending", purchase });
+          const detail = await getUpcomingRaceDetail(raceId);
+          const entries = new Map(detail.entries.map((entry) => [entry.horseNo, { horseName: entry.horseName, jockeyName: entry.jockeyName }]));
+          if (active) setView({ status: "pending", purchase, entries });
           return;
         }
         const { getBlindRaceById, getRevealById, getLearningStats } = await import("@/lib/past-race/service");
@@ -91,7 +95,7 @@ export default function PurchaseResultPage({ params }: { params: Promise<{ kind:
   }, [params]);
 
   return <div className="bet-page"><AppHeader active="bet-upcoming" /><main className="bet-main"><div className="bet-container">
-    <Link className="bet-back" href="/dashboard">← 대시보드</Link>
+    <Link className="bet-back" href="/account/purchases">← 구매 목록</Link>
     {view.status === "loading" && <section className={styles.loading} role="status" aria-label="구매 결과 불러오는 중" aria-busy="true">
       <div className={styles.loadingHeading}><i /><i /><i /></div>
       <div className={styles.loadingGrid}><div className={styles.loadingMain}><i /><i /><i /><i /></div><div className={styles.loadingSide}><i /><i /><i /></div></div>
@@ -104,17 +108,25 @@ export default function PurchaseResultPage({ params }: { params: Promise<{ kind:
         <span className={styles.pendingBadge}><i /> 정산 대기</span>
       </header>
       <div className={styles.receiptMeta}>
-        <div><span>구매 번호</span><strong title={view.purchase.id}>{view.purchase.id}</strong></div>
+        <div><span>승식</span><strong>{[...new Set(view.purchase.combinations.map((line) => `${getBetTypeMeta(line.betType).label}식`))].join(", ")}</strong></div>
         <div><span>구매 시각</span><strong>{new Date(view.purchase.confirmedAt).toLocaleString("ko-KR", { dateStyle: "medium", timeStyle: "short" })}</strong></div>
         <div className={styles.total}><span>총 구매 금액</span><strong>{formatPoints(view.purchase.totalStake)}<small>P</small></strong></div>
       </div>
-      <div className={styles.receiptSectionHead}><div><p>YOUR PICKS</p><h2>구매 당시 조합</h2></div><span>{view.purchase.combinations.length}개 조합</span></div>
-      <ol className={styles.receiptLines}>{view.purchase.combinations.map((line, index) => <li key={`${line.betType}-${index}`}>
-        <span className={styles.lineIndex}>{String(index + 1).padStart(2, "0")}</span>
-        <div className={styles.lineDetails}><strong>{line.betType}</strong><p>{line.selections.map((selection) => <span key={`${selection.position ?? "pick"}-${selection.horseNo}`}>{selection.position && <b>{selection.position}착</b>}{selection.horseNo}번</span>)}</p></div>
-        <strong className={styles.lineStake}>{formatPoints(line.unitStake)}<small>P</small></strong>
-      </li>)}</ol>
-      <footer className={styles.receiptFooter}><p>경주 결과가 확정되면 정산 상태가 업데이트됩니다.</p><Link className={styles.receiptLink} href={"/betting/upcoming/" + view.purchase.raceId}>경주 상세 보기 <span aria-hidden="true">↗</span></Link></footer>
+      <div className={styles.receiptSectionHead}><div><p>YOUR PICKS</p><h2>구매 조합</h2></div><span>{view.purchase.combinations.length}개 조합</span></div>
+      <ol className={styles.receiptLines}>{view.purchase.combinations.map((line, index) => {
+        const isCombination = view.purchase.mode === "combination" || view.purchase.lines?.[index]?.mode === "combination" || view.purchase.combinations.length > 1;
+        return <li key={`${line.betType}-${index}`} className={isCombination ? styles.combinationRow : undefined}>
+        {isCombination && <span className={styles.combinationNumber} aria-label={`조합 ${index + 1}`}>{String(index + 1).padStart(2, "0")}</span>}
+        <div className={styles.lineDetails}><p>{line.selections.map((selection, selectionIndex) => { const entry = view.entries.get(selection.horseNo); return <span key={`${selection.position ?? "pick"}-${selection.horseNo}`}>
+          <span className={styles.horseBlock}>
+            {selection.position && <b className={styles.rankLabel}>{selection.position}착</b>}
+            <span className={styles.horseInfo}><strong className={styles.horseName}><i>{selection.horseNo}</i><span className={(entry?.horseName ?? "말 이름 미제공").length >= 5 ? styles.longHorseName : undefined}>{entry?.horseName ?? "말 이름 미제공"}</span></strong><small className={styles.jockeyName}><span>기수</span> {entry?.jockeyName ?? "미제공"}</small></span>
+          </span>
+          {selectionIndex < line.selections.length - 1 && getBetTypeMeta(line.betType).ordered && <span className={styles.comboSeparator} aria-hidden="true">&gt;</span>}
+        </span>; })}</p></div>
+        <strong className={styles.lineStake}>{formatPoints(line.unitStake)}P</strong>
+      </li>; })}</ol>
+      <footer className={styles.receiptFooter}><small className={styles.purchaseId}>No. {view.purchase.id}</small><Link className={styles.receiptLink} href={"/betting/upcoming/" + view.purchase.raceId}>경주 상세 보기 <span aria-hidden="true">↗</span></Link></footer>
     </section>}
     {view.status === "unavailable" && <section className="bet-panel"><h1>결과를 확인할 수 없습니다</h1><p>결과 자료가 완전하지 않아 정산을 보류했습니다.</p><ul>{view.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul><p>구매 ID: {view.purchase.id}</p></section>}
     {view.status === "settled" && <SettledResult purchaseId={view.purchase.id} reveal={view.reveal} race={view.race} settlement={view.settlement} stats={view.stats} />}

@@ -1,4 +1,4 @@
-.trigger { position: fixed; z-index: 35; right: max(24px, calc((100vw - 1440px) / 2)); bottom: max(24px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 0 18px; border: 0; border-radius: 999px; color: #fff; background: #781d2d; box-shadow: 0 8px 28px #24121940; font: inherit; font-weight: 800; cursor: pointer; }
+.trigger { position: fixed; z-index: 35; right: max(24px, calc((100vw - 1440px) / 2)); bottom: max(24px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 0 18px; border: 0; border-radius: 999px; color: #fff; background: #352c28; box-shadow: 0 8px 28px #24121940; font: inherit; font-weight: 800; cursor: pointer; }
 .trigger b { display: grid; min-width: 27px; height: 27px; place-items: center; padding: 0 6px; border-radius: 999px; color: #781d2d; background: #fff; font-size: 13px; }
 .icon { font-size: 21px; line-height: 1; }
 .backdrop { position: fixed; z-index: 80; inset: 0; display: flex; justify-content: flex-end; align-items: flex-end; background: #11182766; animation: backdrop-in 180ms ease-out both; }

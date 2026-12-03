@@ -104,13 +104,14 @@ public class PurchaseController {
                                    @RequestParam(required = false) Long raceId,
                                    @RequestParam(required = false) LocalDate from,
                                    @RequestParam(required = false) LocalDate to,
+                                   @RequestParam(defaultValue = "PURCHASE") String dateBasis,
                                    @RequestParam(required = false) Integer meetCode,
                                    @RequestParam(required = false) String betType,
                                    @RequestParam(defaultValue = "ALL") String resultStatus,
                                    @RequestParam(defaultValue = "ALL") String settlementStatus) {
         long userId = userId(jwt);
         if (raceId != null && raceId < 1) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "경주 ID를 확인해 주세요.");
-        PurchaseFilters filters = validateFilters(from, to, meetCode, betType, resultStatus, settlementStatus);
+        PurchaseFilters filters = validateFilters(from, to, dateBasis, meetCode, betType, resultStatus, settlementStatus);
         String where = filters.sql();
         if (raceId != null) where += " and p.race_id=:raceId";
         var query = jdbc.sql("""
@@ -149,6 +150,7 @@ public class PurchaseController {
                                           @RequestParam(defaultValue = "20") int size,
                                           @RequestParam(required = false) LocalDate from,
                                           @RequestParam(required = false) LocalDate to,
+                                          @RequestParam(defaultValue = "PURCHASE") String dateBasis,
                                           @RequestParam(required = false) Integer meetCode,
                                           @RequestParam(required = false) String betType,
                                           @RequestParam(defaultValue = "ALL") String resultStatus,
@@ -158,7 +160,7 @@ public class PurchaseController {
         long userId = userId(jwt);
         if (page < 0 || size < 1 || size > 100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "페이지 범위를 확인해 주세요.");
         if (raceId != null && raceId < 1) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "경주 ID를 확인해 주세요.");
-        PurchaseFilters filters = validateFilters(from, to, meetCode, betType, resultStatus, settlementStatus);
+        PurchaseFilters filters = validateFilters(from, to, dateBasis, meetCode, betType, resultStatus, settlementStatus);
         String order = switch (sort) {
             case "RECENT" -> "p.created_at desc, p.purchase_id desc";
             case "OLDEST" -> "p.created_at asc, p.purchase_id asc";
@@ -236,20 +238,22 @@ public class PurchaseController {
         return new PurchasePage(rows, page, size, total, (int) Math.ceil((double) total / size));
     }
 
-    private PurchaseFilters validateFilters(LocalDate from, LocalDate to, Integer meetCode, String betType,
+    private PurchaseFilters validateFilters(LocalDate from, LocalDate to, String dateBasis, Integer meetCode, String betType,
                                             String resultStatus, String settlementStatus) {
         if (from != null && to != null && from.isAfter(to)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "조회 기간을 확인해 주세요.");
         if (meetCode != null && !List.of(1, 2, 3).contains(meetCode)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "경마장을 확인해 주세요.");
         if (betType != null && !List.of("WIN", "PLACE", "QUINELLA", "EXACTA", "QUINELLA_PLACE", "TRIO", "TRIFECTA").contains(betType)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "승식을 확인해 주세요.");
         if (!List.of("ALL", "PENDING", "HIT", "MISS").contains(resultStatus) || !List.of("ALL", "PENDING", "COMPLETED").contains(settlementStatus)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "결과 필터를 확인해 주세요.");
-        return new PurchaseFilters(from, to, meetCode, betType, resultStatus, settlementStatus);
+        if (!List.of("PURCHASE", "RACE").contains(dateBasis)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid date basis.");
+        return new PurchaseFilters(from, to, dateBasis, meetCode, betType, resultStatus, settlementStatus);
     }
 
-    private record PurchaseFilters(LocalDate from, LocalDate to, Integer meetCode, String betType, String resultStatus, String settlementStatus) {
+    private record PurchaseFilters(LocalDate from, LocalDate to, String dateBasis, Integer meetCode, String betType, String resultStatus, String settlementStatus) {
         String sql() {
             StringBuilder sql = new StringBuilder();
-            if (from != null) sql.append(" and p.created_at >= :fromDate");
-            if (to != null) sql.append(" and p.created_at < :toDate");
+            String dateColumn = "RACE".equals(dateBasis) ? "r.race_date" : "p.created_at";
+            if (from != null) sql.append(" and ").append(dateColumn).append(" >= :fromDate");
+            if (to != null) sql.append(" and ").append(dateColumn).append(" < :toDate");
             if (meetCode != null) sql.append(" and r.meet_code = :meetCode");
             if (betType != null) sql.append(" and exists (select 1 from jsonb_array_elements(coalesce(p.payload->'lines', p.payload)) elem where elem->>'betType' = :betType)");
             if ("PENDING".equals(resultStatus)) sql.append(" and not r.is_final");
@@ -259,8 +263,13 @@ public class PurchaseController {
             return sql.toString();
         }
         void bind(org.springframework.jdbc.core.simple.JdbcClient.StatementSpec query) {
-            if (from != null) query.param("fromDate", from.atStartOfDay(java.time.ZoneId.of("Asia/Seoul")).toOffsetDateTime());
-            if (to != null) query.param("toDate", to.plusDays(1).atStartOfDay(java.time.ZoneId.of("Asia/Seoul")).toOffsetDateTime());
+            if ("RACE".equals(dateBasis)) {
+                if (from != null) query.param("fromDate", from);
+                if (to != null) query.param("toDate", to.plusDays(1));
+            } else {
+                if (from != null) query.param("fromDate", from.atStartOfDay(java.time.ZoneId.of("Asia/Seoul")).toOffsetDateTime());
+                if (to != null) query.param("toDate", to.plusDays(1).atStartOfDay(java.time.ZoneId.of("Asia/Seoul")).toOffsetDateTime());
+            }
             if (meetCode != null) query.param("meetCode", meetCode);
             if (betType != null) query.param("betType", betType);
         }

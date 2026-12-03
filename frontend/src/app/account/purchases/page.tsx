@@ -101,6 +101,7 @@ export default function PurchaseHistoryPage() {
   const [totalElements, setTotalElements] = useState(0);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const [dateBasis, setDateBasis] = useState<"PURCHASE" | "RACE">("PURCHASE");
   const [rangePreset, setRangePreset] = useState<RangePreset>("AROUND_TODAY");
   const [dateRangeInitialized, setDateRangeInitialized] = useState(false);
   const [meetCode, setMeetCode] = useState("");
@@ -113,14 +114,14 @@ export default function PurchaseHistoryPage() {
   const [dateError, setDateError] = useState("");
 
   const query = useMemo<PurchaseQuery>(() => ({
-    page, size: 20, from: from || undefined, to: to || undefined, includeCombinations: view === "cards",
+    page, size: 20, from: from || undefined, to: to || undefined, dateBasis, includeCombinations: view === "cards",
     meetCode: meetCode ? Number(meetCode) : undefined,
     betType: betType || undefined,
     resultStatus,
     settlementStatus,
     sort,
-  }), [page, from, to, meetCode, betType, resultStatus, settlementStatus, sort, view]);
-  const summaryQuery = useMemo(() => ({ from: from || undefined, to: to || undefined, meetCode: meetCode ? Number(meetCode) : undefined, betType: betType || undefined, resultStatus, settlementStatus }), [from, to, meetCode, betType, resultStatus, settlementStatus]);
+  }), [page, from, to, dateBasis, meetCode, betType, resultStatus, settlementStatus, sort, view]);
+  const summaryQuery = useMemo(() => ({ from: from || undefined, to: to || undefined, dateBasis, meetCode: meetCode ? Number(meetCode) : undefined, betType: betType || undefined, resultStatus, settlementStatus }), [from, to, dateBasis, meetCode, betType, resultStatus, settlementStatus]);
 
   useEffect(() => {
     try {
@@ -185,7 +186,7 @@ export default function PurchaseHistoryPage() {
   }, []);
   const resetFilters = useCallback(() => {
     const range = getDateRange("AROUND_TODAY");
-    setFrom(range.from); setTo(range.to); setRangePreset("AROUND_TODAY"); setMeetCode(""); setBetType(""); setResultStatus("ALL"); setSettlementStatus("ALL"); setSort("RECENT"); setDateError(""); setPage(0);
+    setFrom(range.from); setTo(range.to); setDateBasis("PURCHASE"); setRangePreset("AROUND_TODAY"); setMeetCode(""); setBetType(""); setResultStatus("ALL"); setSettlementStatus("ALL"); setSort("RECENT"); setDateError(""); setPage(0);
   }, []);
   const applyRangePreset = (preset: RangePreset) => {
     setRangePreset(preset);
@@ -208,8 +209,7 @@ export default function PurchaseHistoryPage() {
     });
     return Array.from(grouped.entries());
   }, [purchases]);
-  const defaultRange = getDateRange("AROUND_TODAY");
-  const filtered = Boolean(rangePreset !== "AROUND_TODAY" || meetCode || betType || resultStatus !== "ALL" || settlementStatus !== "ALL" || sort !== "RECENT");
+  const filtered = Boolean(rangePreset !== "AROUND_TODAY" || dateBasis !== "PURCHASE" || meetCode || betType || resultStatus !== "ALL" || settlementStatus !== "ALL" || sort !== "RECENT");
 
   const statusMarkup = (purchase: Purchase) => <div className={styles.statuses} aria-label="경주 및 구매 상태">
     <span><b>경주</b><i>{statusLabel(purchase.raceStatus, raceStatusLabels, "경주 상태 확인 중")}</i></span>
@@ -222,13 +222,12 @@ export default function PurchaseHistoryPage() {
   return <>
     <AppHeader active="dashboard" />
     <main className={styles.page}>
-      <p className={styles.eyebrow}>MY ACCOUNT</p>
-      <h1>내 마권</h1>
-      <p className={styles.description}>로그인한 계정으로 서버에 저장된 베팅 구매 내역입니다. 같은 경주에서 여러 번 구매한 마권도 각각 확인할 수 있습니다.</p>
+      <p className={styles.eyebrow}>MY TICKETS</p>
+      <h1>구매내역</h1>
       {!user && <section className={styles.notice}><p>구매 내역을 보려면 로그인해 주세요.</p><Link href="/login">로그인</Link></section>}
 
       {authenticated && <section className={styles.summarySection} aria-label="구매 요약">
-        <h2>구매 요약</h2>
+        <h2 />
         {summaryState === "loading" && <p className={styles.subtle}>요약을 불러오는 중입니다.</p>}
         {summaryState === "error" && <p className={styles.inlineError} role="alert">요약을 불러오지 못했습니다. 목록은 계속 이용할 수 있습니다.</p>}
         {summaryState === "ready" && summary && <div className={styles.summaryGrid}>
@@ -244,12 +243,12 @@ export default function PurchaseHistoryPage() {
       </section>}
 
       {authenticated && <section className={styles.filterPanel} aria-label="구매 내역 필터">
-        <div className={styles.sectionHeading}><div><h2>구매 내역</h2><span>{totalElements.toLocaleString("ko-KR")}건</span></div></div>
         <div className={styles.tabs} role="group" aria-label="결과 상태 필터">
           {resultTabs.map((tab) => <button type="button" key={tab.value} className={resultStatus === tab.value ? styles.activeTab : ""} aria-pressed={resultStatus === tab.value} onClick={() => { setResultStatus(tab.value); setPage(0); }}>{tab.label}</button>)}
         </div>
         <div className={styles.filters}>
-          <label>기간<select value={rangePreset} onChange={(event) => applyRangePreset(event.target.value as RangePreset)}><option value="LAST_7_DAYS">최근 7일</option><option value="AROUND_TODAY">오늘 기준 ±7일</option><option value="THIS_MONTH">이번 달</option><option value="LAST_MONTH">지난달</option><option value="ALL">전체 기간</option><option value="CUSTOM">직접 선택</option></select></label>
+          <label>날짜 기준<select value={dateBasis} onChange={(event) => { setDateBasis(event.target.value as "PURCHASE" | "RACE"); setPage(0); }}><option value="PURCHASE">구매일자</option><option value="RACE">경주일자</option></select></label>
+          <label>{dateBasis === "PURCHASE" ? "구매 기간" : "경주 기간"}<select value={rangePreset} onChange={(event) => applyRangePreset(event.target.value as RangePreset)}><option value="LAST_7_DAYS">최근 7일</option><option value="AROUND_TODAY">오늘 기준 ±7일</option><option value="THIS_MONTH">이번 달</option><option value="LAST_MONTH">지난달</option><option value="CUSTOM">직접 선택</option></select></label>
           <label>시작일<input type="date" value={from} max={to || undefined} onChange={(event) => changeDate(setFrom, event.target.value)} /></label>
           <label>종료일<input type="date" value={to} min={from || undefined} onChange={(event) => changeDate(setTo, event.target.value)} /></label>
           <label>경마장<select value={meetCode} onChange={(event) => { setMeetCode(event.target.value); setPage(0); }}><option value="">전체</option><option value="1">서울</option><option value="2">부산경남</option><option value="3">제주</option></select></label>
@@ -259,7 +258,7 @@ export default function PurchaseHistoryPage() {
           {filtered && <button type="button" className={styles.resetButton} onClick={resetFilters}>필터 초기화</button>}
         </div>
         {dateError && <p className={styles.inlineError} role="alert">{dateError}</p>}
-        {from && to && <p className={styles.dateRangeHint}>{rangePreset === "AROUND_TODAY" && from === defaultRange.from && to === defaultRange.to ? "오늘 기준 조회 기간" : "조회 기간"}: {from} ~ {to}</p>}
+        {from && to && <p className={styles.dateRangeHint}>{dateBasis === "PURCHASE" ? "구매일자" : "경주일자"} 기준 조회 기간: {from} ~ {to}</p>}
       </section>}
 
       {authenticated && state === "loading" && <p className={styles.notice}>구매 내역을 불러오는 중입니다.</p>}

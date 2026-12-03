@@ -18,7 +18,7 @@ export interface Draft {
 
 export const initialDraft: Draft = {
   skill: "general", mode: "individual", type: "WIN", question: "",
-  selected: [], groups: [[]], pattern: "1+2", stake: "1000",
+  selected: [], groups: [[]], pattern: "1+2", stake: "",
 };
 
 type BeginnerCount = 1 | 2 | 3;

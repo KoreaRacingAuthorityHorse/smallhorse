@@ -33,41 +33,67 @@
 .receiptLead { margin: 10px 0 0; color: #e3ddd4; font-size: 14px; line-height: 1.6; }
 .pendingBadge { display: inline-flex; flex: none; align-items: center; gap: 8px; margin-top: 2px; padding: 9px 13px; border: 1px solid #ffffff30; border-radius: 999px; background: #ffffff12; color: #f5dfb2; font-size: 12px; font-weight: 800; }
 .pendingBadge i { width: 7px; height: 7px; border-radius: 50%; background: #e4bd69; box-shadow: 0 0 0 4px #e4bd6928; }
-.receiptMeta { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(150px, .8fr); border-bottom: 1px solid #e9e1d6; background: #f8f4ed; }
+.receiptMeta { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr) minmax(150px, .8fr); border-bottom: 1px solid #e9e1d6; background: #fffdf8; }
 .receiptMeta > div { display: grid; align-content: center; gap: 7px; min-width: 0; padding: 19px clamp(16px, 3vw, 30px); border-right: 1px solid #e9e1d6; }
 .receiptMeta > div:last-child { border: 0; }
 .receiptMeta span { color: #887e72; font-size: 11px; font-weight: 700; }
 .receiptMeta strong { overflow: hidden; color: #342c27; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
-.receiptMeta .total { background: #f1e6d2; }
+.receiptMeta .total { background: #f8f4ed; }
 .receiptMeta .total strong { color: #702432; font-size: 23px; font-variant-numeric: tabular-nums; }
+.receiptMeta > div:first-child strong { color: #702432; font-size: 23px; font-weight: 800; }
 .receiptMeta small, .lineStake small { margin-left: 3px; font-size: 12px; }
 .receiptSectionHead { display: flex; justify-content: space-between; align-items: end; gap: 12px; padding: 26px clamp(18px, 3vw, 30px) 16px; }
 .receiptSectionHead > div > p { margin-bottom: 5px; color: #a38a5c; font-size: 9px; }
 .receiptSectionHead h2 { margin: 0; color: #342c27; font: 700 21px var(--serif); }
 .receiptSectionHead > span { color: #82786d; font-size: 12px; font-weight: 700; }
-.receiptLines { display: grid; gap: 9px; margin: 0; padding: 0 clamp(18px, 3vw, 30px) 24px; list-style: none; }
-.receiptLines > li { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 13px; min-height: 76px; padding: 14px 16px; border: 1px solid #e9e1d6; border-radius: 11px; background: #fff; }
-.lineIndex { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: #f4eee4; color: #826d4c; font-size: 11px; font-weight: 850; font-variant-numeric: tabular-nums; }
+.receiptLines { display: grid; gap: 10px; margin: 0; padding: 0 clamp(18px, 3vw, 30px) 22px; list-style: none; }
+.receiptLines > li { display: grid; grid-template-columns: minmax(0, 4fr) minmax(92px, 1fr); align-items: stretch; gap: 0; min-height: 78px; padding: 0 12px; border: 1px solid #e8e1d8; border-radius: 11px; background: #fdfbf7; }
+.receiptLines > li.combinationRow { grid-template-columns: 70px minmax(0, 4fr) minmax(92px, 1fr); padding-left: 0; overflow: hidden; }
+.combinationNumber { display: grid; place-items: center; align-self: stretch; padding-inline: 10px; border-right: 1px solid #e8e1d8; background: #f7f3ec; color: transparent; font-size: 25px; font-weight: 800; font-variant-numeric: tabular-nums; -webkit-text-stroke: 1px #8a5860; }
+.combinationRow .lineDetails { padding-left: 72px; }
 .lineDetails { min-width: 0; }
-.lineDetails > strong { color: #702432; font-size: 12px; }
-.lineDetails p { display: flex; flex-wrap: wrap; gap: 7px; margin: 7px 0 0; }
-.lineDetails p > span { display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px; border-radius: 6px; background: #f8f4ed; color: #39312b; font-size: 12px; font-weight: 750; }
-.lineDetails p > span b { color: #9a7b43; font-size: 10px; }
-.lineStake { color: #342c27; font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.receiptFooter { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px clamp(18px, 3vw, 30px); border-top: 1px dashed #d9cbb7; background: #faf7f1; }
-.receiptFooter p { margin: 0; color: #82786d; font-size: 12px; line-height: 1.5; }
+.lineDetails p { display: flex; flex-wrap: nowrap; align-items: stretch; gap: 0; height: 100%; margin: 0; }
+.lineDetails p > span { display: inline-flex; align-items: stretch; flex: 1 1 0; min-width: 0; max-width: 100%; }
+.horseBlock { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; align-content: center; align-items: center; row-gap: 2px; width: 100%; min-width: 0; padding: 7px 8px; }
+.rankLabel { grid-column: 1; grid-row: 1; width: fit-content; padding: 0; color: #93897f; font-size: 9px; font-weight: 500; }
+.horseInfo { grid-column: 1; grid-row: 2; display: flex; align-items: center; gap: 7px; width: 100%; min-width: 0; white-space: nowrap; }
+.horseName { display: flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; color: #342c27; font-size: 15px; font-weight: 750; line-height: 1.35; white-space: nowrap; }
+.horseName i { display: inline-grid; place-items: center; width: clamp(1.5rem, 2.1vw, 1.75rem); height: clamp(1.5rem, 2.1vw, 1.75rem); flex: none; border-radius: .375rem; background: #702432; color: #fffdf8; font-size: clamp(.75rem, 1.05vw, .875rem); font-style: normal; font-weight: 800; }
+.horseName > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 15px; font-weight: 750; }
+.jockeyName { flex: none; min-width: 0; color: #938b82; font-size: 10px; font-weight: 450; white-space: nowrap; }
+.jockeyName > span { color: #a39b92; }
+.comboSeparator { display: inline-grid; place-items: center; width: 14px; flex: none; color: #b0a79d; font-size: 10px; font-weight: 400; }
+.lineStake { display: grid; place-items: center end; min-width: 0; padding-left: 8px; border-left: 1px solid #f0ede8; color: #554b42; font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.receiptFooter { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; padding: 16px clamp(18px, 3vw, 30px); border-top: 1px solid #e9e1d6; background: #fffdf8; }
+.purchaseId { grid-column: 1; color: #aaa49b; font-size: 10px; overflow-wrap: anywhere; }
 .receiptLink { display: inline-flex; flex: none; align-items: center; gap: 9px; color: #702432; font-size: 13px; font-weight: 800; text-decoration: none; }
 .receiptLink:hover { text-decoration: underline; }
 .receiptLink span { font-size: 17px; }
 @media (max-width: 640px) {
   .receiptHeader { flex-direction: column; gap: 16px; }
   .receiptMeta { grid-template-columns: 1fr 1fr; }
+  .receiptMeta > div:first-child { grid-column: 1 / -1; border-right: 0; }
   .receiptMeta > div:nth-child(2) { border-right: 0; }
   .receiptMeta .total { grid-column: 1 / -1; border-top: 1px solid #e9e1d6; }
-  .receiptLines > li { grid-template-columns: 32px minmax(0, 1fr); gap: 10px; padding: 12px; }
-  .lineIndex { width: 30px; height: 30px; }
-  .lineStake { grid-column: 2; justify-self: start; }
-  .receiptFooter { align-items: flex-start; flex-direction: column; }
+  .receiptLines > li { grid-template-columns: minmax(0, 1fr) auto; min-height: 74px; padding: 0 6px; }
+  .receiptLines > li.combinationRow { grid-template-columns: minmax(0, 1fr) auto; padding-left: 6px; }
+  .combinationNumber { display: none; }
+  .combinationRow .lineDetails { padding-left: 0; }
+  .lineDetails p > span { flex: 1 1 0; }
+  .horseBlock { padding: 7px 4px; column-gap: 4px; }
+  .horseInfo { flex-direction: column; align-items: flex-start; gap: 2px; white-space: normal; }
+  .horseName { max-width: 100%; }
+  .horseName > span { white-space: normal; overflow-wrap: anywhere; }
+  .jockeyName { margin-left: 27px; }
+  .rankLabel { font-size: 8px; }
+  .horseName > span { font-size: 12px; }
+  .horseName > span.longHorseName { font-size: clamp(.68rem, 3.1vw, .75rem); }
+  .jockeyName { font-size: 10px; }
+  .comboSeparator { width: 13px; font-size: 10px; }
+  .lineStake { padding-left: 3px; border-left-color: #f3f0eb; font-size: 11px; }
+  .receiptFooter { grid-template-columns: minmax(0, 1fr); }
+  .purchaseId { grid-row: 2; }
+  .receiptLink { grid-column: 2; grid-row: 2; justify-self: end; }
 }
 
 .loading { display: grid; gap: 18px; }
@@ -94,6 +120,7 @@
 @media (prefers-reduced-motion: reduce) { .loading i { animation: none; } }
 @media (max-width: 680px) { .loadingGrid { grid-template-columns: minmax(0, 1fr); } .loadingSide { min-height: 150px; } }
 
+.rankTable { min-width: 980px; }
 .rankTable td, .rankTable th { white-space: nowrap; }
 .pos { font-weight: 800; }
 .horse { font-weight: 700; }

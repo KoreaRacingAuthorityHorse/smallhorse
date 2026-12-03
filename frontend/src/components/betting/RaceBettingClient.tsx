@@ -45,7 +45,11 @@ function restore(key: string, entries: RaceEntry[], raceKind: "upcoming" | "past
       ["individual", "combination"].includes(item.mode)).map((item) => ({ ...item,
         combinations: item.combinations.map((line) => ({ ...line, lineId: line.lineId || crypto.randomUUID() })),
       }));
-    return { draft: { ...draft, selected: clean(draft.selected).slice(0, meta.requiredCount), groups: draft.groups.map(clean) }, slip: restoredSlip };
+    const selected = clean(draft.selected).slice(0, meta.requiredCount);
+    const groups = draft.groups.map(clean);
+    const hasPicks = selected.length > 0 || groups.some((group) => group.length > 0);
+    const stake = !hasPicks && draft.stake === "1000" ? "" : draft.stake;
+    return { draft: { ...draft, selected, groups, stake }, slip: restoredSlip };
   } catch { return fallback; }
 }
 
