@@ -60,8 +60,11 @@ export default function PurchaseResultPage({ params }: { params: Promise<{ kind:
           return;
         }
         if (kind === "upcoming") {
-          const detail = await getUpcomingRaceDetail(raceId);
-          const entries = new Map(detail.entries.map((entry) => [entry.horseNo, { horseName: entry.horseName, jockeyName: entry.jockeyName }]));
+          // The saved purchase is the source of truth for the receipt. Race entries
+          // only add horse and jockey labels, so their API may fail independently.
+          const entries = await getUpcomingRaceDetail(raceId)
+            .then((detail) => new Map(detail.entries.map((entry) => [entry.horseNo, { horseName: entry.horseName, jockeyName: entry.jockeyName }])))
+            .catch(() => new Map<number, { horseName: string; jockeyName: string }>());
           if (active) setView({ status: "pending", purchase, entries });
           return;
         }
