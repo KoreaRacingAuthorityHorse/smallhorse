@@ -25,6 +25,6 @@ public enum EntryStatus {
 
     public static boolean isEligibleForBetting(String code) {
         EntryStatus status = fromCode(code);
-        return status == null || !INELIGIBLE_FOR_BETTING.contains(status);
+        return status != null && !INELIGIBLE_FOR_BETTING.contains(status);
     }
 }

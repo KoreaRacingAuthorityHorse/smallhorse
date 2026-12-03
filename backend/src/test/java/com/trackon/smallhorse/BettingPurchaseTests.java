@@ -96,6 +96,19 @@ class BettingPurchaseTests {
     }
 
     @Test
+    void rejectsPurchaseWhenEntryStatusIsUnknown() throws Exception {
+        jdbc.sql("update racing.race_entry set status_code='UNRECOGNIZED' where race_id=:raceId and chul_no=1")
+                .param("raceId", raceId).update();
+
+        mvc.perform(post("/api/betting/purchases")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.createAccessToken(userId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(purchaseRequest(100))))
+                .andExpect(status().isConflict());
+        assertThat(balance(userId)).isEqualTo(1_000);
+    }
+
+    @Test
     void simultaneousRetriesReturnTheSamePurchaseWithOneDebit() throws Exception {
         ExecutorService requests = Executors.newSingleThreadExecutor();
         var transaction = transactionManager.getTransaction(new DefaultTransactionDefinition());
