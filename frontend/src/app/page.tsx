@@ -28,6 +28,7 @@ const sampleRaces: Race[] = [
 ];
 
 export default function HomePage() {
+  const [tickerCopies, setTickerCopies] = useState(12);
   const [raceType, setRaceType] = useState<"upcoming" | "past">("upcoming");
   const [venue, setVenue] = useState<string>("all");
   const [selectedRace, setSelectedRace] = useState<Race | null>(null);
@@ -39,6 +40,27 @@ export default function HomePage() {
   const trackFillRef = useRef<HTMLSpanElement>(null);
   const journeySectionRef = useRef<HTMLElement>(null);
   const lastActiveElementRef = useRef<HTMLElement | null>(null);
+  const tickerTrackRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const track = tickerTrackRef.current;
+    const group = track?.querySelector<HTMLElement>(".ticker-group");
+    const viewport = track?.parentElement;
+    if (!track || !group || !viewport) return;
+
+    const updateCopyCount = () => {
+      const groupWidth = group.getBoundingClientRect().width;
+      if (groupWidth === 0) return;
+      const needed = Math.ceil(viewport.getBoundingClientRect().width / groupWidth) + 2;
+      setTickerCopies((current) => Math.max(current, needed));
+    };
+
+    updateCopyCount();
+    const observer = new ResizeObserver(updateCopyCount);
+    observer.observe(viewport);
+    observer.observe(group);
+    return () => observer.disconnect();
+  }, []);
 
   const closeModal = useCallback(() => {
     setIsModalOpen(false);
@@ -262,26 +284,14 @@ export default function HomePage() {
 
         {/* Marquee Ticker */}
         <div className="race-ticker" aria-label="서비스 주요 기능">
-          <div className="ticker-track" aria-hidden="true">
-            <span>RACE INFORMATION</span>
-            <b>✦</b>
-            <span>MAKE YOUR PICK</span>
-            <b>✦</b>
-            <span>VIRTUAL POINTS</span>
-            <b>✦</b>
-            <span>YOUR RACE. YOUR CALL.</span>
-            <b>✦</b>
-            <span>RACE INFORMATION</span>
-            <b>✦</b>
-            <span>MAKE YOUR PICK</span>
-            <b>✦</b>
-            <span>VIRTUAL POINTS</span>
-            <b>✦</b>
-            <span>YOUR RACE. YOUR CALL.</span>
-            <b>✦</b>
+          <div ref={tickerTrackRef} className="ticker-track" aria-hidden="true" style={{ "--ticker-shift": `${-100 / tickerCopies}%` } as React.CSSProperties}>
+            {Array.from({ length: tickerCopies }, (_, copy) => <div className="ticker-group" key={copy}>
+              {["RACE INFORMATION", "MAKE YOUR PICK", "VIRTUAL POINTS", "YOUR RACE. YOUR CALL."].map((label) => <React.Fragment key={label}>
+                <span>{label}</span><b>✦</b>
+              </React.Fragment>)}
+            </div>)}
           </div>
         </div>
-
         {/* 01 / Race Center */}
         <section className="section race-section" id="races" aria-labelledby="racesTitle">
           <div className="container">
