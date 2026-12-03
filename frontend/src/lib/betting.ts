@@ -21,7 +21,7 @@ export const BET_TYPES: readonly BetTypeMeta[] = [
 ];
 
 export const MAX_COMBINATIONS = 1000;
-export const MAX_PURCHASE_COMBINATIONS = 100;
+export const MAX_PURCHASE_COMBINATIONS = 1000;
 export const MIN_STAKE = 100;
 export const MAX_STAKE = 100_000;
 export const MAX_PURCHASE_STAKE = 100_000;

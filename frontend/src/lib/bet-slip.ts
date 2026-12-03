@@ -1,5 +1,5 @@
 import type { BetCombination, BetSlipItem, PurchaseMode } from "../types/racing";
-import { calculateTotalStake, selectionKey, validateCombinationStakes } from "./betting";
+import { calculateTotalStake, MAX_PURCHASE_COMBINATIONS, selectionKey, validateCombinationStakes } from "./betting";
 
 export type SlipRace = { raceKind: BetSlipItem["raceKind"]; raceId: string };
 export const currentRaceSlip = (slip: BetSlipItem[], race: SlipRace) =>
@@ -21,8 +21,11 @@ export function inspectSlipAddition(slip: BetSlipItem[], item: BetSlipItem, bala
   const keys = new Set(existing.map((line) => `${line.betType}:${selectionKey(line.selections, line.betType)}`));
   const duplicates = item.combinations.filter((line) => keys.has(`${line.betType}:${selectionKey(line.selections, line.betType)}`));
   const lines = [...existing, ...item.combinations];
+  const error = lines.length > MAX_PURCHASE_COMBINATIONS
+    ? `한 경주에서 최대 ${MAX_PURCHASE_COMBINATIONS.toLocaleString()}개 조합까지 담을 수 있습니다.`
+    : validateCombinationStakes(lines.map((line) => line.unitStake), balance);
   return { duplicates, duplicateStake: calculateTotalStake(duplicates), addedStake: calculateTotalStake(item.combinations),
-    totalStake: calculateTotalStake(lines), error: validateCombinationStakes(lines.map((line) => line.unitStake), balance) };
+    totalStake: calculateTotalStake(lines), error };
 }
 
 /** Cancellation leaves the slip untouched. Approved overlaps remain separate purchase lines. */
