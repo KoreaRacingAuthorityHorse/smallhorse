@@ -2,11 +2,13 @@ package com.trackon.smallhorse.betting.service;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -47,13 +49,13 @@ public class BettingService {
         this.bettingEnabled = bettingEnabled;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public PurchaseResponse purchase(long userId, PurchaseRequest request) {
-        String id;
+        String idempotencyKey;
         try {
-            java.util.UUID parsedId = java.util.UUID.fromString(request.requestId());
+            UUID parsedId = UUID.fromString(request.requestId());
             if (!parsedId.toString().equalsIgnoreCase(request.requestId())) throw new IllegalArgumentException();
-            id = parsedId.toString();
+            idempotencyKey = parsedId.toString();
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid purchase request ID.");
         }
@@ -61,14 +63,19 @@ public class BettingService {
         User user = users.findById(userId).filter(User::isSignupCompleted)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         // Serialize retries before checking the idempotency row or touching the balance.
+        // READ COMMITTED lets the lookup see the purchase committed by the previous lock holder.
         jdbc.sql("select pg_advisory_xact_lock(hashtextextended(:key, 0))")
-                .param("key", userId + ":" + id).query((rs, row) -> null).single();
-        BetPurchase existing = purchases.findByUserIdAndIdempotencyKey(userId, id).orElse(null);
+                .param("key", userId + ":" + idempotencyKey)
+                .query(ignored -> {
+                    // pg_advisory_xact_lock returns void, so there is no value to map.
+                });
+        BetPurchase existing = purchases.findByUserIdAndIdempotencyKey(userId, idempotencyKey).orElse(null);
         if (existing != null) {
             if (!existing.getRequestHash().equals(hash(request))) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "요청 ID가 다른 구매에 이미 사용되었습니다.");
             }
-            long currentBalance = users.findById(userId).map(User::getPointBalance)
+            long currentBalance = jdbc.sql("select point_balance from racing.users where id=:user")
+                    .param("user", userId).query(Long.class).optional()
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
             return response(existing, currentBalance);
         }
@@ -105,6 +112,7 @@ public class BettingService {
                 || !race.start().isAfter(Instant.now())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "구매 가능한 예정 경주가 아닙니다.");
         }
+        validateLines(request.lines());
         List<Integer> horses = request.lines().stream().flatMap(line -> line.selections().stream())
                 .map(Selection::horseNo).distinct().toList();
         var entries = jdbc.sql("select chul_no, status_code from racing.race_entry where race_id=:raceId and chul_no in (:horses)")
@@ -115,15 +123,14 @@ public class BettingService {
         if (eligible.size() != horses.size()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "선택한 출전마 중 구매할 수 없는 말이 있습니다.");
         }
-        validateLines(request.lines());
-
         Long balance = jdbc.sql("update racing.users set point_balance=point_balance-:amount where id=:user and point_balance>=:amount returning point_balance")
                 .param("amount", total).param("user", userId).query(Long.class).optional()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "포인트가 부족합니다."));
-        purchases.save(new BetPurchase(java.util.UUID.fromString(id), userId, id, hash(request), request.raceId(),
+        BetPurchase purchase = purchases.save(new BetPurchase(userId, idempotencyKey, hash(request), request.raceId(),
                 race.raceKey(), "upcoming", "upcoming", total, request.lines()));
-        ledger.save(new PointLedger(userId, -total, balance, "BET_PURCHASE", "PURCHASE", id));
-        return new PurchaseResponse(id, request.raceId(), total, Instant.now(), balance, request.lines(), "PENDING");
+        String purchaseId = purchase.getId().toString();
+        ledger.save(new PointLedger(userId, -total, balance, "BET_PURCHASE", "PURCHASE", purchaseId));
+        return new PurchaseResponse(purchaseId, request.raceId(), total, Instant.now(), balance, request.lines(), "PENDING");
     }
 
     private record RaceState(String status, Instant start, String raceKey) {}

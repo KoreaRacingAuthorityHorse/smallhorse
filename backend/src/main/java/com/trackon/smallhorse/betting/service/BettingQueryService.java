@@ -2,6 +2,8 @@ package com.trackon.smallhorse.betting.service;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
@@ -115,7 +117,7 @@ public class BettingQueryService {
         filters.bind(countQuery);
         if (raceId != null) countQuery.param("raceId", raceId);
         long total = countQuery.query(Long.class).single();
-        String cursorFilter = boundary == null ? "" : " and (p.created_at, p.purchase_id) < (:cursorTime, cast(:cursorId as uuid))";
+        String cursorFilter = boundary == null ? "" : " and (p.created_at, p.purchase_id) < (cast(:cursorTime as timestamptz), cast(:cursorId as uuid))";
         var query = jdbc.sql("""
                 select p.purchase_id, p.race_id, p.total_stake, p.created_at as confirmed_at,
                        p.status as purchase_status, p.bet_kind, r.race_date, r.race_no, r.meet_code,
@@ -162,7 +164,7 @@ public class BettingQueryService {
                            from jsonb_array_elements(coalesce(p.payload->'lines', p.payload)) with ordinality as combo(line_json, line_no)
                        ) else null end as combination_details
                 """ + fromSql + cursorFilter + " order by " + order + " limit :limit offset :offset")
-                .param("user", userId).param("limit", size).param("offset", (long) page * size).param("includeCombinations", includeCombinations);
+                .param("user", userId).param("limit", size + 1).param("offset", (long) page * size).param("includeCombinations", includeCombinations);
         if (boundary != null) query.param("cursorTime", boundary.createdAt()).param("cursorId", boundary.purchaseId());
         if (raceId != null) query.param("raceId", raceId);
         filters.bind(query);
@@ -177,13 +179,16 @@ public class BettingQueryService {
                         parsePurchaseLines(rs.getString("combination_details"))))
                 .list();
         int totalPages = (int) Math.ceil((double) total / size);
-        String nextCursor = rows.size() == size && !rows.isEmpty()
-                && (boundary != null || page + 1 < totalPages)
-                ? rows.get(rows.size() - 1).confirmedAt() + "," + rows.get(rows.size() - 1).id() : null;
+        String nextCursor = null;
+        if (rows.size() > size) {
+            PurchaseListItem last = rows.get(size - 1);
+            nextCursor = last.confirmedAt() + "," + last.id();
+            rows = rows.subList(0, size);
+        }
         return new PurchasePage(rows, page, size, total, totalPages, nextCursor);
     }
 
-    private record Cursor(Instant createdAt, String purchaseId) {}
+    private record Cursor(OffsetDateTime createdAt, String purchaseId) {}
 
     private Cursor parseCursor(String value) {
         if (value == null || value.isBlank()) return null;
@@ -192,7 +197,7 @@ public class BettingQueryService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid purchase cursor.");
         }
         try {
-            Instant createdAt = Instant.parse(value.substring(0, separator));
+            OffsetDateTime createdAt = Instant.parse(value.substring(0, separator)).atOffset(ZoneOffset.UTC);
             String rawId = value.substring(separator + 1);
             java.util.UUID id = java.util.UUID.fromString(rawId);
             if (!id.toString().equalsIgnoreCase(rawId)) throw new IllegalArgumentException();

@@ -28,6 +28,8 @@ function RaceTicketsFloatingInstance({ raceId, raceLabel, entries, userId, refre
   const [state, setState] = useState<"loading" | "ready" | "error">("ready");
   const [listState, setListState] = useState<"loading" | "ready" | "error">("ready");
   const [retry, setRetry] = useState(0);
+  const [openRevision, setOpenRevision] = useState(0);
+  const previousPurchaseCount = useRef<number | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
   const closeTimer = useRef<number | null>(null);
@@ -84,8 +86,17 @@ function RaceTicketsFloatingInstance({ raceId, raceLabel, entries, userId, refre
       if (!response.ok) throw new Error("내 마권 수를 불러오지 못했습니다.");
       const result = await response.json() as Summary;
       if (signal.aborted) return;
+      const countChanged = previousPurchaseCount.current !== null
+        && previousPurchaseCount.current !== result.purchaseCount;
+      previousPurchaseCount.current = result.purchaseCount;
       setSummary(result);
       setState("ready");
+      if (countChanged) {
+        setPurchases([]);
+        setNextCursor(null);
+        setHasMore(false);
+        setListState("ready");
+      }
     } catch {
       if (!signal.aborted) { setSummary(null); setState("error"); }
     }
@@ -101,7 +112,14 @@ function RaceTicketsFloatingInstance({ raceId, raceLabel, entries, userId, refre
   useEffect(() => {
     const onFocus = () => setRetry((value) => value + 1);
     window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") onFocus();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, []);
 
   const fetchAll = useCallback(async () => {
@@ -171,10 +189,13 @@ function RaceTicketsFloatingInstance({ raceId, raceLabel, entries, userId, refre
   if (!userId || state === "ready" && !summary?.ticketCount) return null;
 
   return <>
-    <button ref={trigger} className={styles.trigger} type="button" aria-label={`내 마권 ${summary?.ticketCount ?? 0}장 보기`} aria-expanded={open && !closing} aria-controls="race-tickets-panel" onClick={() => { showPanel(); if (!purchases.length && summary?.purchaseCount) void fetchAll(); }}>
+    <button ref={trigger} className={styles.trigger} type="button" aria-label={`내 마권 ${summary?.ticketCount ?? 0}장 보기`} aria-expanded={open && !closing} aria-controls="race-tickets-panel" onClick={() => {
+      if (!open || closing) setOpenRevision((value) => value + 1);
+      showPanel();
+    }}>
       <span className={styles.icon} aria-hidden="true">♧</span><span>내 마권</span><b>{state === "ready" ? summary?.ticketCount ?? 0 : "…"}</b>
     </button>
-    {open && <div className={`${styles.backdrop} ${closing ? styles.backdropClosing : ""}`} onMouseDown={(event) => { if (event.target === event.currentTarget) closePanel(); }}>
+    {open && openRevision > 0 && <div className={`${styles.backdrop} ${closing ? styles.backdropClosing : ""}`} onMouseDown={(event) => { if (event.target === event.currentTarget) closePanel(); }}>
       <section ref={panel} id="race-tickets-panel" className={`${styles.panel} ${closing ? styles.panelClosing : ""}`} role="dialog" aria-modal="true" aria-labelledby="race-tickets-title" tabIndex={-1}>
         <header className={styles.header}><div><p>UPCOMING RACE · #{raceId}</p><h2 id="race-tickets-title">{raceTitle} 구매내역</h2><p className={styles.headerSummary}>{summary ? `${summary.purchaseCount}회 구매 · 총 ${summary.ticketCount}장` : "구매 내역을 불러오는 중입니다."}</p></div><button type="button" className={styles.close} onClick={closePanel} aria-label="마권 패널 닫기">×</button></header>
         {state === "loading" && <p className={styles.message} role="status">마권 수를 불러오는 중입니다.</p>}

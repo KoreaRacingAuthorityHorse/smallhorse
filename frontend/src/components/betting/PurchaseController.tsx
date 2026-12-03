@@ -34,11 +34,12 @@ export default function PurchaseController({ race, entries, items, onRemove, onP
   const [request, setRequest] = useState<PurchaseRequest | null>(null);
   const [requestReady, setRequestReady] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Error | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const slipRace = { raceKind: race.raceKind, raceId: race.id };
   const current = currentRaceSlip(items, slipRace);
+  const loginRequired = !user || (error instanceof PurchaseApiError && error.status === 401);
   // A submitted request may already have deducted points; let the server resolve its saved ID.
   const validation = request && !request.submitted && user ? validateSlipPurchase(race, entries, request.items, user.pointBalance) : null;
   const totalStake = request ? calculateTotalStake(request.items.flatMap((item) => item.combinations)) : 0;
@@ -52,6 +53,7 @@ export default function PurchaseController({ race, entries, items, onRemove, onP
     const saved = readPendingRequest(pendingRequestKey);
     setRequest(saved);
     setDialogOpen(false);
+    setError(null);
     setRequestReady(true);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [pendingRequestKey]);
@@ -63,12 +65,12 @@ export default function PurchaseController({ race, entries, items, onRemove, onP
   }
 
   async function confirm() {
-    if (!request || !requestReady || submittingRef.current || validation) return;
+    if (!request || !requestReady || submittingRef.current || validation || loginRequired) return;
     submittingRef.current = true;
     setSubmitting(true);
+    setError(null);
     const submittedRequest = { ...request, submitted: true };
     try {
-      if (!user) throw new Error("로그인 후 구매할 수 있습니다.");
       sessionStorage.setItem(pendingRequestKey, JSON.stringify(submittedRequest));
       setRequest(submittedRequest);
       const { purchase, balance } = await createServerPurchase(race.id, submittedRequest.items, submittedRequest.id);
@@ -80,30 +82,32 @@ export default function PurchaseController({ race, entries, items, onRemove, onP
       onPurchased(purchase);
       onBalanceChanged?.();
     } catch (purchaseError) {
-      if (purchaseError instanceof PurchaseApiError && purchaseError.status < 500) {
+      // The purchase API uses these statuses for input and business-rule rejections.
+      if (purchaseError instanceof PurchaseApiError && [400, 404, 409].includes(purchaseError.status)) {
         try { sessionStorage.removeItem(pendingRequestKey); } catch {}
         setRequest((current) => current ? { ...current, submitted: false } : current);
       }
-      setError(purchaseError instanceof Error ? purchaseError.message : "구매를 처리하지 못했습니다.");
+      setError(purchaseError instanceof Error ? purchaseError : new Error("구매를 처리하지 못했습니다."));
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
     }
-    submittingRef.current = false;
-    setSubmitting(false);
   }
 
   return <>
-    {request?.submitted && !dialogOpen && <p className="bet-muted" role="status">구매 응답을 확인하지 못한 요청이 있습니다. 같은 요청으로 결과를 다시 확인해 주세요. <button className="bet-button" type="button" onClick={() => { setError(null); setDialogOpen(true); }}>구매 결과 확인</button></p>}
+    {request?.submitted && !dialogOpen && <p className="bet-muted" role="status">구매 응답을 확인하지 못한 요청이 있습니다. 같은 요청으로 결과를 다시 확인해 주세요. <button className="bet-button" type="button" onClick={() => setDialogOpen(true)}>구매 결과 확인</button></p>}
     <BetSlip race={slipRace} items={current} onRemove={onRemove}
       onPurchase={() => {
         if (!requestReady) return;
-        setError(null);
         if (request) { setDialogOpen(true); return; }
+        setError(null);
         setRequest({ id: crypto.randomUUID(), items: structuredClone(current), submitted: false });
         setDialogOpen(true);
       }}
       isInvalid={(item) => !user || !!validateSlipPurchase(race, entries, [item], user?.pointBalance ?? 0)} />
     <SlipDialog open={dialogOpen && !!request} title={request?.submitted ? "구매 결과 확인" : "구매 확인"} onClose={dismissRequest} className="bet-purchase-dialog">
       {request && <>
-        {!user && <div className="bet-login-prompt" role="status"><p>로그인하면 계정 포인트로 구매할 수 있어요.</p><button className="bet-button bet-login-cta" type="button" onClick={() => beginGoogleLogin(`${window.location.pathname}${window.location.search}${window.location.hash}`)}><span aria-hidden="true">G</span> Google 계정으로 로그인</button></div>}
+        {loginRequired && <div className="bet-login-prompt" role="status"><p>로그인하면 계정 포인트로 구매할 수 있어요.</p><button className="bet-button bet-login-cta" type="button" onClick={() => beginGoogleLogin(`${window.location.pathname}${window.location.search}${window.location.hash}`)}><span aria-hidden="true">G</span> Google 계정으로 로그인</button></div>}
         <section className="bet-purchase-summary" aria-label="구매 요약">
           <p>{request.items.length}개 항목 <span>·</span> {totalCombinations}조합</p>
           <strong>{points(totalStake)}</strong>
@@ -128,9 +132,9 @@ export default function PurchaseController({ race, entries, items, onRemove, onP
           <p>맞히지 못한 조합은 포인트를 돌려받지 못해요. 출전취소 등으로 환불되는 조합은 베팅 금액을 그대로 돌려받아요.</p>
           {hasDuplicates && <p>같은 조합을 여러 번 담았다면 각각 별도로 구매돼요.</p>}
         </div>
-        {(error || validation) && <p role="alert" className="bet-purchase-error">{error || validation}</p>}
+        {(error || validation) && <p role="alert" className="bet-purchase-error">{error?.message ?? validation}</p>}
         <div className="bet-slip-actions bet-purchase-actions"><button className="bet-horse-dialog-close" type="button" disabled={submitting} onClick={dismissRequest}>취소</button>
-          <button className="bet-button" type="button" disabled={submitting || !user || !!validation} onClick={confirm}>{submitting ? "처리 중…" : !user ? "로그인 필요" : request.submitted ? "구매 결과 확인" : `${points(totalStake)} 구매 확정`}</button></div>
+          <button className="bet-button" type="button" disabled={submitting || loginRequired || !!validation} onClick={confirm}>{submitting ? "처리 중…" : loginRequired ? "로그인 필요" : request.submitted ? "구매 결과 확인" : `${points(totalStake)} 구매 확정`}</button></div>
       </>}
     </SlipDialog>
   </>;

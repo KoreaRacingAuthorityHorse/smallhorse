@@ -6,6 +6,8 @@ import java.util.UUID;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
@@ -17,6 +19,7 @@ import com.trackon.smallhorse.betting.dto.BettingDtos.Line;
 @Table(schema = "racing", name = "bet_purchase")
 public class BetPurchase {
     @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
     @Column(name = "purchase_id", nullable = false)
     private UUID id;
 
@@ -56,10 +59,9 @@ public class BetPurchase {
 
     protected BetPurchase() {}
 
-    public BetPurchase(UUID id, long userId, String idempotencyKey, String requestHash, long raceId,
+    public BetPurchase(long userId, String idempotencyKey, String requestHash, long raceId,
                        String raceKey, String raceKind, String betKind, long totalStake,
                        List<Line> payload) {
-        this.id = id;
         this.userId = userId;
         this.idempotencyKey = idempotencyKey;
         this.requestHash = requestHash;
