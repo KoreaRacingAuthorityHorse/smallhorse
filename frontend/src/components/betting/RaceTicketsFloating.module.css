@@ -21,6 +21,8 @@
 .group h3 { display: flex; align-items: baseline; gap: 6px; margin: 12px 2px 8px; color: #702432; font-size: 13px; font-weight: 850; }
 .group h3 span { color: #8b7659; font-size: 12px; }
 .group + .group { margin-top: 8px; padding-top: 7px; border-top: 1px dashed #e9dfd2; }
+.all { display: block; width: 100%; margin: 10px 0; padding: 10px; border: 1px solid #e2d7c6; border-radius: 8px; color: #702432; background: #fffdf7; font: inherit; font-weight: 750; text-align: center; text-decoration: none; cursor: pointer; }
+.all:hover { background: #f7f1e7; }
 .ticket { position: relative; display: flex; flex-direction: column; margin: 8px 2px 16px; overflow: hidden; border: 1px solid #e2d7c6; border-radius: 15px; color: #29251f; background: #fffdf7; box-shadow: 0 5px 14px #382b1b12; }
 .recent { border: 2px solid #b38b4b; background: #fffaf0; box-shadow: 0 0 0 2px #b38b4b24, 0 7px 18px #70243220, 0 0 16px #c7a55b38; animation: ticket-enter 300ms ease-out both; }
 .recent .ticketTop { padding-right: 106px; }

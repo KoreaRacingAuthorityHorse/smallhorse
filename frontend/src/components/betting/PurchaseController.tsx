@@ -1,17 +1,28 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { beginGoogleLogin } from "@/lib/google-login";
 import { currentRaceSlip } from "@/lib/bet-slip";
 import { calculateTotalStake, getBetTypeMeta } from "@/lib/betting";
 import { validateSlipPurchase, type PurchaseRace } from "@/lib/demoPurchase";
-import { createServerPurchase } from "@/lib/purchase-api";
+import { createServerPurchase, PurchaseApiError } from "@/lib/purchase-api";
 import { useAuth, useUpdatePointBalance } from "@/components/auth-context";
 import type { BetPurchase, BetSlipItem, RaceEntry } from "@/types/racing";
 import BetSlip from "./BetSlip";
 import SlipDialog from "./SlipDialog";
 
 const points = (value: number) => `${value.toLocaleString()}P`;
+type PurchaseRequest = { id: string; items: BetSlipItem[]; submitted: boolean };
+
+function readPendingRequest(key: string): PurchaseRequest | null {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(key) ?? "null") as Partial<PurchaseRequest> | null;
+    if (!value || typeof value.id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.id) || value.submitted !== true ||
+      !Array.isArray(value.items) || value.items.length === 0 ||
+      !value.items.every((item) => item && typeof item.id === "string" && Array.isArray(item.combinations) && item.combinations.length > 0)) return null;
+    return value as PurchaseRequest;
+  } catch { return null; }
+}
 
 export default function PurchaseController({ race, entries, items, onRemove, onPurchased, onBalanceChanged }: {
   race: PurchaseRace; entries: RaceEntry[]; items: BetSlipItem[];
@@ -19,30 +30,60 @@ export default function PurchaseController({ race, entries, items, onRemove, onP
 }) {
   const user = useAuth();
   const updatePointBalance = useUpdatePointBalance();
-  const [request, setRequest] = useState<{ id: string; items: BetSlipItem[] } | null>(null);
+  const pendingRequestKey = `trackon:pending-purchase:${user?.id ?? "anonymous"}:${race.id}`;
+  const [request, setRequest] = useState<PurchaseRequest | null>(null);
+  const [requestReady, setRequestReady] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const slipRace = { raceKind: race.raceKind, raceId: race.id };
   const current = currentRaceSlip(items, slipRace);
-  const validation = request && user ? validateSlipPurchase(race, entries, request.items, user.pointBalance) : null;
+  // A submitted request may already have deducted points; let the server resolve its saved ID.
+  const validation = request && !request.submitted && user ? validateSlipPurchase(race, entries, request.items, user.pointBalance) : null;
   const totalStake = request ? calculateTotalStake(request.items.flatMap((item) => item.combinations)) : 0;
   const totalCombinations = request?.items.reduce((count, item) => count + item.combinations.length, 0) ?? 0;
   const hasDuplicates = request ? new Set(request.items.flatMap((item) => item.combinations.map((line) => `${line.betType}:${line.selections.map((selection) => selection.horseNo).join("-")}`))).size < totalCombinations : false;
 
+  useEffect(() => {
+    // Restore after hydration so sessionStorage does not change the server-rendered markup.
+    /* eslint-disable react-hooks/set-state-in-effect */
+    setRequestReady(false);
+    const saved = readPendingRequest(pendingRequestKey);
+    setRequest(saved);
+    setDialogOpen(false);
+    setRequestReady(true);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [pendingRequestKey]);
+
+  function dismissRequest() {
+    if (submittingRef.current) return;
+    setDialogOpen(false);
+    if (!request?.submitted) setRequest(null);
+  }
+
   async function confirm() {
-    if (!request || submittingRef.current) return;
+    if (!request || !requestReady || submittingRef.current || validation) return;
     submittingRef.current = true;
     setSubmitting(true);
+    const submittedRequest = { ...request, submitted: true };
     try {
       if (!user) throw new Error("로그인 후 구매할 수 있습니다.");
-      const { purchase, balance } = await createServerPurchase(race.id, request.items, request.id);
+      sessionStorage.setItem(pendingRequestKey, JSON.stringify(submittedRequest));
+      setRequest(submittedRequest);
+      const { purchase, balance } = await createServerPurchase(race.id, submittedRequest.items, submittedRequest.id);
       updatePointBalance(balance);
+      sessionStorage.removeItem(pendingRequestKey);
       setRequest(null);
+      setDialogOpen(false);
       setError(null);
       onPurchased(purchase);
       onBalanceChanged?.();
     } catch (purchaseError) {
+      if (purchaseError instanceof PurchaseApiError && purchaseError.status < 500) {
+        try { sessionStorage.removeItem(pendingRequestKey); } catch {}
+        setRequest((current) => current ? { ...current, submitted: false } : current);
+      }
       setError(purchaseError instanceof Error ? purchaseError.message : "구매를 처리하지 못했습니다.");
     }
     submittingRef.current = false;
@@ -50,10 +91,17 @@ export default function PurchaseController({ race, entries, items, onRemove, onP
   }
 
   return <>
+    {request?.submitted && !dialogOpen && <p className="bet-muted" role="status">구매 응답을 확인하지 못한 요청이 있습니다. 같은 요청으로 결과를 다시 확인해 주세요. <button className="bet-button" type="button" onClick={() => { setError(null); setDialogOpen(true); }}>구매 결과 확인</button></p>}
     <BetSlip race={slipRace} items={current} onRemove={onRemove}
-      onPurchase={() => { setError(null); setRequest((previous) => previous ?? { id: crypto.randomUUID(), items: structuredClone(current) }); }}
+      onPurchase={() => {
+        if (!requestReady) return;
+        setError(null);
+        if (request) { setDialogOpen(true); return; }
+        setRequest({ id: crypto.randomUUID(), items: structuredClone(current), submitted: false });
+        setDialogOpen(true);
+      }}
       isInvalid={(item) => !user || !!validateSlipPurchase(race, entries, [item], user?.pointBalance ?? 0)} />
-    <SlipDialog open={!!request} title="구매 확인" onClose={() => { if (!submittingRef.current) setRequest(null); }} className="bet-purchase-dialog">
+    <SlipDialog open={dialogOpen && !!request} title={request?.submitted ? "구매 결과 확인" : "구매 확인"} onClose={dismissRequest} className="bet-purchase-dialog">
       {request && <>
         {!user && <div className="bet-login-prompt" role="status"><p>로그인하면 계정 포인트로 구매할 수 있어요.</p><button className="bet-button bet-login-cta" type="button" onClick={() => beginGoogleLogin(`${window.location.pathname}${window.location.search}${window.location.hash}`)}><span aria-hidden="true">G</span> Google 계정으로 로그인</button></div>}
         <section className="bet-purchase-summary" aria-label="구매 요약">
@@ -81,8 +129,8 @@ export default function PurchaseController({ race, entries, items, onRemove, onP
           {hasDuplicates && <p>같은 조합을 여러 번 담았다면 각각 별도로 구매돼요.</p>}
         </div>
         {(error || validation) && <p role="alert" className="bet-purchase-error">{error || validation}</p>}
-        <div className="bet-slip-actions bet-purchase-actions"><button className="bet-horse-dialog-close" type="button" disabled={submitting} onClick={() => setRequest(null)}>취소</button>
-          <button className="bet-button" type="button" disabled={submitting || !user || !!validation} onClick={confirm}>{submitting ? "저장 중…" : !user ? "로그인 필요" : `${points(totalStake)} 구매 확정`}</button></div>
+        <div className="bet-slip-actions bet-purchase-actions"><button className="bet-horse-dialog-close" type="button" disabled={submitting} onClick={dismissRequest}>취소</button>
+          <button className="bet-button" type="button" disabled={submitting || !user || !!validation} onClick={confirm}>{submitting ? "처리 중…" : !user ? "로그인 필요" : request.submitted ? "구매 결과 확인" : `${points(totalStake)} 구매 확정`}</button></div>
       </>}
     </SlipDialog>
   </>;

@@ -6,10 +6,9 @@ import styles from "./RaceTicketsFloating.module.css";
 import FloatingPurchaseReceipt from "./FloatingPurchaseReceipt";
 import type { RaceEntry } from "@/types/racing";
 
-type PurchaseLine = { lineId: string; betType: string; selections: { horseNo: number; position: number | null }[]; unitStake: number };
-type Purchase = { id: string; raceId: number; totalStake: number; confirmedAt: string; lines: PurchaseLine[]; resultStatus: string };
-type PurchaseListItem = { id: string; raceId: number; totalStake: number; confirmedAt: string; combinationCount: number };
-type PurchasePage = { items: PurchaseListItem[] };
+type PurchaseLine = { lineId: string; betType: string; selections: { horseNo: number; position: number | null; horseName?: string | null; jockeyName?: string | null }[]; unitStake: number };
+type Purchase = { id: string; raceId: number; totalStake: number; confirmedAt: string; combinations: PurchaseLine[]; combinationCount: number };
+type PurchasePage = { items: Purchase[]; page: number; totalPages: number };
 type Summary = { raceId: number | null; purchaseCount: number; ticketCount: number };
 
 // 같은 출처의 Next rewrite를 사용해 로그인 쿠키를 안정적으로 백엔드에 전달한다.
@@ -22,6 +21,7 @@ export default function RaceTicketsFloating(props: { raceId: string; raceLabel: 
 function RaceTicketsFloatingInstance({ raceId, raceLabel, entries, userId, refreshKey, openKey = 0, recentPurchaseIds }: { raceId: string; raceLabel: string; entries: RaceEntry[]; userId: number | null; refreshKey: number; openKey?: number; recentPurchaseIds: string[] }) {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [purchases, setPurchases] = useState<Purchase[]>([]);
+  const [hasMore, setHasMore] = useState(false);
   const [open, setOpen] = useState(false);
   const [closing, setClosing] = useState(false);
   const [state, setState] = useState<"loading" | "ready" | "error">("ready");
@@ -35,7 +35,7 @@ function RaceTicketsFloatingInstance({ raceId, raceLabel, entries, userId, refre
   const recentPurchases = purchases.filter((purchase) => recentIds.has(purchase.id));
   const previousPurchases = purchases.filter((purchase) => !recentIds.has(purchase.id));
   const entriesByNumber = new Map(entries.map((entry) => [entry.horseNo, entry]));
-  const ticketLines = (purchase: Purchase) => purchase.lines.map((line) => ({
+  const ticketLines = (purchase: Purchase) => purchase.combinations.map((line) => ({
     ...line,
     selections: line.selections.map((selection) => {
       const entry = entriesByNumber.get(selection.horseNo);
@@ -107,22 +107,34 @@ function RaceTicketsFloatingInstance({ raceId, raceLabel, entries, userId, refre
     const keyAtStart = requestKey;
     setListState("loading");
     try {
-      const response = await fetch(`${API}/api/bet-purchases?raceId=${encodeURIComponent(raceId)}&page=0&size=100`, { credentials: "include", cache: "no-store" });
+      const response = await fetch(`${API}/api/bet-purchases?raceId=${encodeURIComponent(raceId)}&page=0&size=20&includeCombinations=true`, { credentials: "include", cache: "no-store" });
       if (!response.ok) throw new Error("구매 내역을 불러오지 못했습니다.");
       const result = await response.json() as PurchasePage;
       if (activeKey.current !== keyAtStart) return;
-      const details = await Promise.all(result.items.map(async (item) => {
-        const detailResponse = await fetch(`${API}/api/bet-purchases/${encodeURIComponent(item.id)}`, { credentials: "include", cache: "no-store" });
-        if (!detailResponse.ok) throw new Error("구매 상세를 불러오지 못했습니다.");
-        return detailResponse.json() as Promise<Purchase>;
-      }));
-      if (activeKey.current !== keyAtStart) return;
-      setPurchases(details);
+      setPurchases(result.items);
+      setHasMore(result.page + 1 < result.totalPages);
       setListState("ready");
     } catch {
       if (activeKey.current === keyAtStart) setListState("error");
     }
   }, [raceId, requestKey]);
+
+  const loadMore = useCallback(async () => {
+    const keyAtStart = requestKey;
+    const nextPage = Math.ceil(purchases.length / 20);
+    setListState("loading");
+    try {
+      const response = await fetch(`${API}/api/bet-purchases?raceId=${encodeURIComponent(raceId)}&page=${nextPage}&size=20&includeCombinations=true`, { credentials: "include", cache: "no-store" });
+      if (!response.ok) throw new Error("구매 내역을 불러오지 못했습니다.");
+      const result = await response.json() as PurchasePage;
+      if (activeKey.current !== keyAtStart) return;
+      setPurchases((current) => [...current, ...result.items]);
+      setHasMore(result.page + 1 < result.totalPages);
+      setListState("ready");
+    } catch {
+      if (activeKey.current === keyAtStart) setListState("error");
+    }
+  }, [purchases.length, raceId, requestKey]);
 
   useEffect(() => {
     if (!openKey) return;
@@ -171,6 +183,7 @@ function RaceTicketsFloatingInstance({ raceId, raceLabel, entries, userId, refre
             </section>}
             {listState === "loading" && <p className={styles.message} role="status">내역을 불러오는 중입니다.</p>}
             {listState === "error" && <div className={styles.message} role="alert"><p>내역을 불러오지 못했습니다.</p><button type="button" onClick={() => void fetchAll()}>다시 시도</button></div>}
+            {listState === "ready" && hasMore && <button className={styles.all} type="button" onClick={() => void loadMore()}>이전 구매 더 보기</button>}
             {listState === "ready" && !purchases.length && <p className={styles.message}>저장된 구매 내역이 없습니다.</p>}
           </div>
           <Link className={styles.all} href="/account/purchases">전체 구매 내역 보기</Link>

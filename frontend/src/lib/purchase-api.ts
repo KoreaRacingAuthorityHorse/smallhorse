@@ -2,7 +2,15 @@
 
 import type { BetPurchase, BetSlipItem } from "@/types/racing";
 
-const apiBase = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "http://localhost:8080";
+// Browser requests use the same-origin Next rewrite so production uses API_URL without exposing it.
+const apiBase = "";
+
+export class PurchaseApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+    this.name = "PurchaseApiError";
+  }
+}
 
 export type PurchaseQuery = {
   page?: number; size?: number; from?: string; to?: string; dateBasis?: "PURCHASE" | "RACE"; meetCode?: number;
@@ -49,7 +57,7 @@ export async function createServerPurchase(raceId: string, items: BetSlipItem[],
   if (!response.ok) {
     let message = "구매를 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.";
     try { const body = await response.json() as { detail?: string; message?: string }; message = body.detail ?? body.message ?? message; } catch {}
-    throw new Error(response.status === 401 ? "로그인 후 구매할 수 있습니다." : message);
+    throw new PurchaseApiError(response.status === 401 ? "로그인 후 구매할 수 있습니다." : message, response.status);
   }
   const saved = await response.json() as { id: string; raceId: number; totalStake: number; confirmedAt: string; balance: number; lines: typeof lines; resultStatus: "PENDING" };
   const purchaseLines = items.flatMap((item) => item.combinations.map((line) => ({ ...line, raceId, raceKind: item.raceKind, slipItemId: item.id, mode: item.mode, groupId: item.groupId })));

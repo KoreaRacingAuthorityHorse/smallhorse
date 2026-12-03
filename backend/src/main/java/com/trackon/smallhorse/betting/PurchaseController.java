@@ -35,6 +35,8 @@ import com.trackon.smallhorse.user.UserRepository;
 @RestController
 @RequestMapping("/api/bet-purchases")
 public class PurchaseController {
+    private static final int MAX_PURCHASE_LINES = 1_000;
+
     private final JdbcClient jdbc;
     private final UserRepository users;
     private final ObjectMapper json;
@@ -66,7 +68,7 @@ public class PurchaseController {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "베팅 접수가 비활성화되어 있습니다.");
         }
         if (request.raceKind() != RaceKind.UPCOMING) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "예정 경주 구매만 지원합니다.");
-        if (request.lines().isEmpty() || request.lines().size() > 100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "구매 조합 수를 확인해 주세요.");
+        if (request.lines().isEmpty() || request.lines().size() > MAX_PURCHASE_LINES) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "구매 조합 수를 확인해 주세요.");
         long total = 0;
         for (Line line : request.lines()) {
             if (line.unitStake() < 100 || line.unitStake() % 100 != 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "조합당 금액은 100P 단위여야 합니다.");
@@ -84,16 +86,15 @@ public class PurchaseController {
         var eligible = entries.stream().filter(e -> !List.of("SCRATCHED", "EXCLUDED", "START_EXCLUDED", "RACE_CANCELLED", "RACE_VOID").contains(e.status())).map(EntryState::horseNo).collect(java.util.stream.Collectors.toSet());
         if (eligible.size() != horses.size()) throw new ResponseStatusException(HttpStatus.CONFLICT, "선택한 출전마 중 구매할 수 없는 말이 있습니다.");
         validateLines(request.lines());
-        int debited = jdbc.sql("update racing.users set point_balance=point_balance-:amount where id=:user and point_balance>=:amount")
-                .param("amount", total).param("user", userId).update();
-        if (debited != 1) throw new ResponseStatusException(HttpStatus.CONFLICT, "포인트가 부족합니다.");
+        Long balance = jdbc.sql("update racing.users set point_balance=point_balance-:amount where id=:user and point_balance>=:amount returning point_balance")
+                .param("amount", total).param("user", userId).query(Long.class).optional()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "포인트가 부족합니다."));
         String linesJson = writeJson(request.lines());
         String id;
         try { id = java.util.UUID.fromString(request.requestId()).toString(); }
         catch (IllegalArgumentException e) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "구매 요청 ID가 올바르지 않습니다."); }
         jdbc.sql("insert into racing.bet_purchase(purchase_id,user_id,idempotency_key,request_hash,race_id,race_key,race_kind,bet_kind,total_stake,payload) values(cast(:id as uuid),:user,:key,:hash,:race,:raceKey,'upcoming','upcoming',:stake,cast(:payload as jsonb))")
                 .param("id", id).param("user", userId).param("key", id).param("hash", hash(request)).param("race", request.raceId()).param("raceKey", race.raceKey()).param("stake", total).param("payload", linesJson).update();
-        long balance = jdbc.sql("select point_balance from racing.users where id=:user").param("user", userId).query(Long.class).single();
         jdbc.sql("insert into racing.point_ledger(user_id,delta,balance_after,transaction_type,reference_type,reference_id) values(:user,:amount,:balance,'BET_PURCHASE','PURCHASE',:id)")
                 .param("user", userId).param("amount", -total).param("balance", balance).param("id", id).update();
         return new PurchaseResponse(id, request.raceId(), total, Instant.now(), balance, request.lines(), "PENDING");
@@ -280,7 +281,10 @@ public class PurchaseController {
             int expected = switch (line.betType()) { case "WIN", "PLACE" -> 1; case "QUINELLA", "EXACTA", "QUINELLA_PLACE" -> 2; case "TRIO", "TRIFECTA" -> 3; default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "승식이 올바르지 않습니다."); };
             if (line.selections().size() != expected || line.selections().stream().map(Selection::horseNo).distinct().count() != expected) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "조합을 확인해 주세요.");
             if (line.betType().equals("EXACTA") || line.betType().equals("TRIFECTA")) {
-                if (line.selections().stream().anyMatch(s -> s.position() == null) || line.selections().stream().map(Selection::position).distinct().count() != expected) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "순위식 조합을 확인해 주세요.");
+                if (line.selections().stream().anyMatch(s -> s.position() == null || s.position() < 1 || s.position() > expected)
+                        || line.selections().stream().map(Selection::position).distinct().count() != expected) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "순위식 조합을 확인해 주세요.");
+                }
             }
         }
     }

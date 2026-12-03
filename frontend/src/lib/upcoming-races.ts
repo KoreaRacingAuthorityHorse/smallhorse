@@ -37,8 +37,8 @@ type ApiUpcomingDetail = {
   }>;
 };
 
-const apiBase = (typeof window === "undefined" ? process.env.API_URL : process.env.NEXT_PUBLIC_API_URL)
-  ?.replace(/\/$/, "") ?? "http://localhost:8080";
+// The race APIs are called by client components and share the same-origin Next rewrite.
+const apiBase = "";
 const canceledEntryStatuses = new Set(["SCRATCHED", "EXCLUDED", "START_EXCLUDED", "RACE_CANCELLED", "RACE_VOID"]);
 
 async function request<T>(path: string, signal?: AbortSignal): Promise<T> {

@@ -37,7 +37,7 @@ export default function PurchaseResultPage({ params }: { params: Promise<{ kind:
         let snapshot: StoredPurchaseSnapshot | null = null;
         let purchase: BetPurchase | undefined;
         if (kind === "upcoming") {
-          const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "http://localhost:8080"}/api/bet-purchases/${encodeURIComponent(purchaseId)}`, { credentials: "include", cache: "no-store", headers: { Accept: "application/json" } });
+          const response = await fetch(`/api/bet-purchases/${encodeURIComponent(purchaseId)}`, { credentials: "include", cache: "no-store", headers: { Accept: "application/json" } });
           if (!response.ok) {
             if (active) setView({ status: "missing", source: "server", message: response.status === 404
               ? "서버 DB에서 이 구매 ID를 찾지 못했습니다. 구매 요청이 완료됐는지 확인해 주세요."
