@@ -45,8 +45,8 @@ export default function PurchaseResultPage({ params }: { params: Promise<{ kind:
             return;
           }
           const saved = await response.json() as { id: string; raceId: number; totalStake: number; confirmedAt: string; lines: Array<{ lineId: string; betType: BetPurchase["combinations"][number]["betType"]; unitStake: number; selections: BetPurchase["combinations"][number]["selections"]; slipItemId?: string; mode?: "individual" | "combination"; groupId?: string | null }> };
-          const lines = saved.lines.map((line) => ({ ...line, raceId, raceKind: "upcoming" as const, slipItemId: line.slipItemId ?? line.lineId, mode: line.mode ?? "individual" as const, groupId: line.groupId ?? null }));
-          purchase = { id: saved.id, raceId, raceKind: "upcoming", mode: "individual", combinations: lines, lines, totalStake: saved.totalStake, confirmedAt: saved.confirmedAt, resultStatus: "pending" };
+          const lines = saved.lines.map((line) => ({ ...line, raceId: String(saved.raceId), raceKind: "upcoming" as const, slipItemId: line.slipItemId ?? line.lineId, mode: line.mode ?? "individual" as const, groupId: line.groupId ?? null }));
+          purchase = { id: saved.id, raceId: String(saved.raceId), raceKind: "upcoming", mode: "individual", combinations: lines, lines, totalStake: saved.totalStake, confirmedAt: saved.confirmedAt, resultStatus: "pending" };
         } else {
           snapshot = readPurchaseSnapshot(purchaseId) as StoredPurchaseSnapshot | null;
           purchase = snapshot?.purchase;

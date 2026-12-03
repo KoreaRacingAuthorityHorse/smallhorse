@@ -56,6 +56,10 @@ public class PurchaseController {
         long userId = userId(jwt);
         User user = users.findById(userId).filter(User::isSignupCompleted)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        // Serialize retries before checking the idempotency row or touching the balance.
+        // The lock is transaction-scoped, so a waiter observes the first request after commit.
+        jdbc.sql("select pg_advisory_xact_lock(hashtextextended(:key, 0))")
+                .param("key", userId + ":" + request.requestId()).query(Long.class).single();
         Existing existing = jdbc.sql("select purchase_id, race_id, total_stake, created_at as confirmed_at, cast(payload as text) as lines, request_hash from racing.bet_purchase where user_id=:user and idempotency_key=:key")
                 .param("user", userId).param("key", request.requestId())
                 .query((rs, row) -> new Existing(rs.getObject("purchase_id", java.util.UUID.class).toString(), rs.getLong("race_id"), rs.getLong("total_stake"), rs.getTimestamp("confirmed_at").toInstant(), rs.getString("lines"), rs.getString("request_hash")))
@@ -304,8 +308,8 @@ public class PurchaseController {
     }
     private static long userId(Jwt jwt) { try { return Long.parseLong(jwt.getSubject()); } catch (RuntimeException e) { throw new ResponseStatusException(HttpStatus.UNAUTHORIZED); } }
 
-    public record PurchaseRequest(@NotBlank String requestId, @Positive long raceId, @NotNull RaceKind raceKind, @NotEmpty List<@Valid Line> lines) {}
-    public record Line(@NotBlank String lineId, @NotBlank String betType, @NotNull List<@Valid Selection> selections, @Positive long unitStake) {}
+    public record PurchaseRequest(@NotBlank String requestId, @Positive long raceId, @NotNull RaceKind raceKind, @NotEmpty List<@NotNull @Valid Line> lines) {}
+    public record Line(@NotBlank String lineId, @NotBlank String betType, @NotNull List<@NotNull @Valid Selection> selections, @Positive long unitStake) {}
     public record Selection(@Positive int horseNo, Integer position) {}
     public enum RaceKind { UPCOMING }
     public record PurchaseResponse(String id, long raceId, long totalStake, Instant confirmedAt, long balance, List<Line> lines, String resultStatus) {}
