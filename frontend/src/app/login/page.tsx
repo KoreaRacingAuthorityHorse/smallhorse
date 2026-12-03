@@ -106,7 +106,7 @@ export default function LoginPage() {
       </header>
 
       {/* Main Auth Section */}
-      <main className="auth-wrap">
+      <main className="auth-wrap auth-login-wrap">
         <section className="auth-art">
           <div>
             <div className="eyebrow">MEMBERS ONLY / TRACK:ON</div>
