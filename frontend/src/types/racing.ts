@@ -50,6 +50,7 @@ export interface RaceEntry {
   bodyWeightDelta?: number | null;
   sex?: string | null;
   age?: number | null;
+  birthCountry?: string | null;
 }
 
 export interface Selection {

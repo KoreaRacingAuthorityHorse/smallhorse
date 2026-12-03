@@ -167,7 +167,7 @@ export function validateSlipPurchase(race: PurchaseRace, entries: readonly RaceE
     }
     if (!item.combinations.length) return "조합을 하나 이상 선택해 주세요.";
   }
-  return validatePurchase(race, entries, items.flatMap((item) => item.combinations), balance, approvals);
+  return validatePurchase({ ...race, raceKind: race.raceKind }, entries, items.flatMap((item) => item.combinations), balance, approvals);
 }
 
 export function completeSlipPurchase(race: PurchaseRace, entries: readonly RaceEntry[], items: readonly BetSlipItem[], purchaseId: string, storage: DemoStorage | undefined = undefined, now: () => Date = () => new Date()): PurchaseResult {

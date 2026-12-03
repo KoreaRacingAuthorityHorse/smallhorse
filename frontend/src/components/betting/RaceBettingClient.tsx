@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { Race, RaceConditions, RaceEntry } from "@/types/racing";
+import type { BlindEntry } from "@/lib/past-race/types";
 import AppHeader from "@/components/AppHeader";
 
 import BetDraftEditor, { initialDraft, type Draft } from "./BetDraftEditor";
@@ -9,10 +10,13 @@ import { BET_TYPES } from "@/lib/betting";
 import { appendSlipItem, createSlipItem, inspectSlipAddition } from "@/lib/bet-slip";
 import PurchaseController from "./PurchaseController";
 import SlipDialog from "./SlipDialog";
-import { useWallet, DEFAULT_BALANCE } from "@/lib/demo-wallet";
+import { useAuth } from "@/components/auth-context";
+import { beginGoogleLogin } from "@/lib/google-login";
 import type { BetCombination, BetSlipItem } from "@/types/racing";
 import EntryTable from "@/components/race/EntryTable";
 import HorseInfoDialog from "@/components/race/HorseInfoDialog";
+import UpcomingHorseInformation, { UpcomingHorseInformationDialog } from "./UpcomingHorseInformation";
+import RaceTicketsFloating from "./RaceTicketsFloating";
 
 function restore(key: string, entries: RaceEntry[], raceKind: "upcoming" | "pastBlind"): { draft: Draft; slip: BetSlipItem[] } {
   const fallback = { draft: initialDraft, slip: [] };
@@ -42,7 +46,11 @@ function restore(key: string, entries: RaceEntry[], raceKind: "upcoming" | "past
       ["individual", "combination"].includes(item.mode)).map((item) => ({ ...item,
         combinations: item.combinations.map((line) => ({ ...line, lineId: line.lineId || crypto.randomUUID() })),
       }));
-    return { draft: { ...draft, selected: clean(draft.selected).slice(0, meta.requiredCount), groups: draft.groups.map(clean) }, slip: restoredSlip };
+    const selected = clean(draft.selected).slice(0, meta.requiredCount);
+    const groups = draft.groups.map(clean);
+    const hasPicks = selected.length > 0 || groups.some((group) => group.length > 0);
+    const stake = !hasPicks && draft.stake === "1000" ? "" : draft.stake;
+    return { draft: { ...draft, selected, groups, stake }, slip: restoredSlip };
   } catch { return fallback; }
 }
 
@@ -63,7 +71,7 @@ function RaceConditionsLine({ conditions: c }: { conditions: RaceConditions }) {
     <li key={label}><span>{label}</span> {value}</li>)}</ul>;
 }
 
-export default function RaceBettingClient({ race, entries, raceKind = "upcoming", testOnly = false }: { race: Race; entries: RaceEntry[]; raceKind?: "upcoming" | "pastBlind"; testOnly?: boolean }) {
+export default function RaceBettingClient({ race, entries, tableEntries, raceKind = "upcoming", testOnly = false }: { race: Race; entries: RaceEntry[]; tableEntries?: BlindEntry[]; raceKind?: "upcoming" | "pastBlind"; testOnly?: boolean }) {
   const key = `trackon:bet-draft:${raceKind}:${race.id}`;
   const [draft, setDraft] = useState(initialDraft);
   const [slip, setSlip] = useState<BetSlipItem[]>([]);
@@ -72,7 +80,9 @@ export default function RaceBettingClient({ race, entries, raceKind = "upcoming"
   const [horseInfoOpen, setHorseInfoOpen] = useState(false);
   const [pendingItem, setPendingItem] = useState<BetSlipItem | null>(null);
   const [slipError, setSlipError] = useState<string | null>(null);
-  const wallet = useWallet();
+  const [purchaseRefresh, setPurchaseRefresh] = useState(0);
+  const [recentPurchaseIds, setRecentPurchaseIds] = useState<string[]>([]);
+  const user = useAuth();
 
   useEffect(() => {
     const saved = restore(key, entries, raceKind);
@@ -94,17 +104,17 @@ export default function RaceBettingClient({ race, entries, raceKind = "upcoming"
 
   function addSlip(combinations: BetCombination[]) {
     const item = createSlipItem({ raceKind, raceId: race.id }, draft.mode, combinations);
-    const inspection = inspectSlipAddition(slip, item, wallet?.balance ?? DEFAULT_BALANCE);
+    const inspection = inspectSlipAddition(slip, item, user?.pointBalance ?? null);
     setSlipError(inspection.error);
     if (inspection.error) return;
     if (inspection.duplicates.length) { setPendingItem(item); return; }
-    save(draft, appendSlipItem(slip, item, wallet?.balance ?? DEFAULT_BALANCE));
+    save(draft, appendSlipItem(slip, item, user?.pointBalance ?? null));
   }
 
   function approveDuplicate() {
     if (!pendingItem) return;
     try {
-      save(draft, appendSlipItem(slip, pendingItem, wallet?.balance ?? DEFAULT_BALANCE, true));
+      save(draft, appendSlipItem(slip, pendingItem, user?.pointBalance ?? null, true));
       setSlipError(null);
     } catch (error) { setSlipError((error as Error).message); }
     setPendingItem(null);
@@ -130,7 +140,7 @@ export default function RaceBettingClient({ race, entries, raceKind = "upcoming"
   }
 
   const selectedHorses = draft.mode === "individual" ? draft.selected : [...new Set(draft.groups.flat())];
-  const pending = pendingItem ? inspectSlipAddition(slip, pendingItem, wallet?.balance ?? DEFAULT_BALANCE) : null;
+  const pending = pendingItem ? inspectSlipAddition(slip, pendingItem, user?.pointBalance ?? null) : null;
 
   return <div className="bet-page"><AppHeader active="bet-upcoming" /><main className="bet-main"><div className="bet-container">
     <Link className="bet-back" href="/dashboard">← 경주 목록으로</Link>
@@ -142,17 +152,22 @@ export default function RaceBettingClient({ race, entries, raceKind = "upcoming"
       <div className="bet-primary">
         <section className="bet-panel bet-entries" aria-labelledby="bet-entries-title">
           <div className="bet-section-head"><div><p className="bet-step">HORSE INFORMATION</p><h2 id="bet-entries-title">출전마 정보</h2></div><button className="bet-info-open" type="button" onClick={() => setHorseInfoOpen(true)}>전체 정보 보기</button></div>
-          <EntryTable entries={entries} selected={selectedHorses} onToggle={toggleHorse} detailed showHorseNames={raceKind !== "pastBlind"} />
+          {raceKind === "upcoming" && tableEntries
+            ? <UpcomingHorseInformation entries={tableEntries} horseEntries={entries} selected={selectedHorses} onToggle={toggleHorse} />
+            : <EntryTable entries={entries} selected={selectedHorses} onToggle={toggleHorse} detailed showHorseNames={false} />}
         </section>
       </div>
       <aside className="bet-sidebar">
-        {loaded && <BetDraftEditor draft={draft} entries={entries} open={race.status === "OPEN"} showHorseNames={raceKind !== "pastBlind"}
-          balance={wallet?.balance ?? DEFAULT_BALANCE} onChange={(next) => save(next, slip)} onAdd={addSlip} />}
+        {loaded && <BetDraftEditor draft={draft} entries={entries} open={race.status === "OPEN" || (raceKind === "upcoming" && race.status === "SCHEDULED")} showHorseNames={raceKind !== "pastBlind"}
+          balance={user?.pointBalance ?? null} isAuthenticated={!!user} onChange={(next) => save(next, slip)} onAdd={addSlip}
+          onLoginRequired={() => beginGoogleLogin(`${window.location.pathname}${window.location.search}${window.location.hash}`)} />}
         {storageError && <p role="status">이 탭에 초안을 저장할 수 없습니다.</p>}
         {slipError && <p role="alert">{slipError}</p>}
         {!testOnly && <PurchaseController race={{ ...race, raceKind }} entries={entries} items={slip}
+          onBalanceChanged={() => setPurchaseRefresh((value) => value + 1)}
           onRemove={(id) => save(draft, slip.filter((item) => item.id !== id))}
           onPurchased={(purchase) => {
+            setRecentPurchaseIds([purchase.id]);
             const purchasedIds = new Set(purchase.items?.map((item) => item.id));
             save(draft, slip.filter((item) => !purchasedIds.has(item.id)));
           }} />}
@@ -161,7 +176,10 @@ export default function RaceBettingClient({ race, entries, raceKind = "upcoming"
     </div>
   </div></main>
     <button className="bet-mobile-info" type="button" onClick={() => setHorseInfoOpen(true)} aria-haspopup="dialog">출전마 정보</button>
-    <HorseInfoDialog open={horseInfoOpen} entries={entries} selected={selectedHorses} showHorseNames={raceKind !== "pastBlind"} onToggle={toggleHorse} onClose={() => setHorseInfoOpen(false)} />
+    {raceKind === "upcoming" && tableEntries
+      ? <UpcomingHorseInformationDialog open={horseInfoOpen} entries={tableEntries} horseEntries={entries} selected={selectedHorses} onToggle={toggleHorse} onClose={() => setHorseInfoOpen(false)} />
+      : <HorseInfoDialog open={horseInfoOpen} entries={entries} selected={selectedHorses} showHorseNames={false} onToggle={toggleHorse} onClose={() => setHorseInfoOpen(false)} />}
+    {raceKind === "upcoming" && !testOnly && <RaceTicketsFloating key={`${user?.id ?? "anonymous"}:${race.id}`} raceId={race.id} raceLabel={`${race.venueName ?? ({ SEOUL: "서울", BUSAN: "부산경남", JEJU: "제주" }[race.trackCode])} 제${race.raceNo}경주`} entries={entries} userId={user?.id ?? null} refreshKey={purchaseRefresh} openKey={purchaseRefresh} recentPurchaseIds={recentPurchaseIds} />}
     <SlipDialog open={!!pendingItem} title="중복 조합 추가 확인" onClose={() => setPendingItem(null)}>
       {pending && <><p>기존 슬립과 겹치는 {pending.duplicates.length}조합 · 추가 중복 금액 {pending.duplicateStake.toLocaleString()}P</p>
         <p>이번 추가 {pending.addedStake.toLocaleString()}P · 추가 후 총액 {pending.totalStake.toLocaleString()}P</p>

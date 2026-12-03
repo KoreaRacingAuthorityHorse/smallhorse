@@ -1,47 +1,49 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { beginGoogleLogin } from "@/lib/google-login";
 import { currentRaceSlip } from "@/lib/bet-slip";
 import { calculateTotalStake, getBetTypeMeta } from "@/lib/betting";
-import { completeSlipPurchase, validateSlipPurchase, type PurchaseRace } from "@/lib/demoPurchase";
-import { DEFAULT_BALANCE, useWallet } from "@/lib/demo-wallet";
+import { validateSlipPurchase, type PurchaseRace } from "@/lib/demoPurchase";
+import { createServerPurchase } from "@/lib/purchase-api";
+import { useAuth, useUpdatePointBalance } from "@/components/auth-context";
 import type { BetPurchase, BetSlipItem, RaceEntry } from "@/types/racing";
 import BetSlip from "./BetSlip";
 import SlipDialog from "./SlipDialog";
 
 const points = (value: number) => `${value.toLocaleString()}P`;
 
-export default function PurchaseController({ race, entries, items, onRemove, onPurchased }: {
+export default function PurchaseController({ race, entries, items, onRemove, onPurchased, onBalanceChanged }: {
   race: PurchaseRace; entries: RaceEntry[]; items: BetSlipItem[];
-  onRemove: (id: string) => void; onPurchased: (purchase: BetPurchase) => void;
+  onRemove: (id: string) => void; onPurchased: (purchase: BetPurchase) => void; onBalanceChanged?: () => void;
 }) {
-  const router = useRouter();
-  const wallet = useWallet();
+  const user = useAuth();
+  const updatePointBalance = useUpdatePointBalance();
   const [request, setRequest] = useState<{ id: string; items: BetSlipItem[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [completed, setCompleted] = useState<BetPurchase | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const slipRace = { raceKind: race.raceKind, raceId: race.id };
   const current = currentRaceSlip(items, slipRace);
-  const validation = request ? validateSlipPurchase(race, entries, request.items, wallet?.balance ?? DEFAULT_BALANCE) : null;
+  const validation = request && user ? validateSlipPurchase(race, entries, request.items, user.pointBalance) : null;
   const totalStake = request ? calculateTotalStake(request.items.flatMap((item) => item.combinations)) : 0;
   const totalCombinations = request?.items.reduce((count, item) => count + item.combinations.length, 0) ?? 0;
   const hasDuplicates = request ? new Set(request.items.flatMap((item) => item.combinations.map((line) => `${line.betType}:${line.selections.map((selection) => selection.horseNo).join("-")}`))).size < totalCombinations : false;
 
-  function confirm() {
+  async function confirm() {
     if (!request || submittingRef.current) return;
     submittingRef.current = true;
     setSubmitting(true);
-    const result = completeSlipPurchase(race, entries, request.items, request.id);
-    if ("error" in result) setError(result.error);
-    else {
-      setCompleted(result.purchase);
+    try {
+      if (!user) throw new Error("로그인 후 구매할 수 있습니다.");
+      const { purchase, balance } = await createServerPurchase(race.id, request.items, request.id);
+      updatePointBalance(balance);
       setRequest(null);
       setError(null);
-      onPurchased(result.purchase);
-      router.push(`/betting/${race.raceKind}/${race.id}/result/${result.purchase.id}`);
+      onPurchased(purchase);
+      onBalanceChanged?.();
+    } catch (purchaseError) {
+      setError(purchaseError instanceof Error ? purchaseError.message : "구매를 처리하지 못했습니다.");
     }
     submittingRef.current = false;
     setSubmitting(false);
@@ -49,11 +51,11 @@ export default function PurchaseController({ race, entries, items, onRemove, onP
 
   return <>
     <BetSlip race={slipRace} items={current} onRemove={onRemove}
-      onPurchase={() => { setError(null); setRequest({ id: crypto.randomUUID(), items: structuredClone(current) }); }}
-      isInvalid={(item) => !!validateSlipPurchase(race, entries, [item], wallet?.balance ?? DEFAULT_BALANCE)} />
-    {completed && <p className="bet-purchase-complete" role="status">구매 접수 완료 · {points(completed.totalStake)} · {completed.raceKind === "upcoming" ? "결과 대기" : "결과 확인 준비"}<br />구매 ID: {completed.id}</p>}
+      onPurchase={() => { setError(null); setRequest((previous) => previous ?? { id: crypto.randomUUID(), items: structuredClone(current) }); }}
+      isInvalid={(item) => !user || !!validateSlipPurchase(race, entries, [item], user?.pointBalance ?? 0)} />
     <SlipDialog open={!!request} title="구매 확인" onClose={() => { if (!submittingRef.current) setRequest(null); }} className="bet-purchase-dialog">
       {request && <>
+        {!user && <div className="bet-login-prompt" role="status"><p>로그인하면 계정 포인트로 구매할 수 있어요.</p><button className="bet-button bet-login-cta" type="button" onClick={() => beginGoogleLogin(`${window.location.pathname}${window.location.search}${window.location.hash}`)}><span aria-hidden="true">G</span> Google 계정으로 로그인</button></div>}
         <section className="bet-purchase-summary" aria-label="구매 요약">
           <p>{request.items.length}개 항목 <span>·</span> {totalCombinations}조합</p>
           <strong>{points(totalStake)}</strong>
@@ -80,7 +82,7 @@ export default function PurchaseController({ race, entries, items, onRemove, onP
         </div>
         {(error || validation) && <p role="alert" className="bet-purchase-error">{error || validation}</p>}
         <div className="bet-slip-actions bet-purchase-actions"><button className="bet-horse-dialog-close" type="button" disabled={submitting} onClick={() => setRequest(null)}>취소</button>
-          <button className="bet-button" type="button" disabled={submitting || !!validation} onClick={confirm}>{submitting ? "저장 중…" : `${points(totalStake)} 구매 확정`}</button></div>
+          <button className="bet-button" type="button" disabled={submitting || !user || !!validation} onClick={confirm}>{submitting ? "저장 중…" : !user ? "로그인 필요" : `${points(totalStake)} 구매 확정`}</button></div>
       </>}
     </SlipDialog>
   </>;

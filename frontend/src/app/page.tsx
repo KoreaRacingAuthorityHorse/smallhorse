@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import AppHeader from "@/components/AppHeader";
+import { getNextUpcomingRaces, type UpcomingRaceListItem } from "@/lib/upcoming-races";
 
 interface Race {
   id: string;
@@ -27,19 +28,57 @@ const sampleRaces: Race[] = [
 ];
 
 export default function HomePage() {
+  const [tickerCopies, setTickerCopies] = useState(12);
   const [raceType, setRaceType] = useState<"upcoming" | "past">("upcoming");
   const [venue, setVenue] = useState<string>("all");
   const [selectedRace, setSelectedRace] = useState<Race | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [upcomingRaces, setUpcomingRaces] = useState<UpcomingRaceListItem[]>([]);
+  const [raceListState, setRaceListState] = useState<"loading" | "ready" | "error">("loading");
 
   const modalRef = useRef<HTMLDivElement>(null);
   const trackFillRef = useRef<HTMLSpanElement>(null);
   const journeySectionRef = useRef<HTMLElement>(null);
   const lastActiveElementRef = useRef<HTMLElement | null>(null);
+  const tickerTrackRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const track = tickerTrackRef.current;
+    const group = track?.querySelector<HTMLElement>(".ticker-group");
+    const viewport = track?.parentElement;
+    if (!track || !group || !viewport) return;
+
+    const updateCopyCount = () => {
+      const groupWidth = group.getBoundingClientRect().width;
+      if (groupWidth === 0) return;
+      const needed = Math.ceil(viewport.getBoundingClientRect().width / groupWidth) + 2;
+      setTickerCopies((current) => Math.max(current, needed));
+    };
+
+    updateCopyCount();
+    const observer = new ResizeObserver(updateCopyCount);
+    observer.observe(viewport);
+    observer.observe(group);
+    return () => observer.disconnect();
+  }, []);
 
   const closeModal = useCallback(() => {
     setIsModalOpen(false);
   }, []);
+
+  useEffect(() => {
+    if (raceType !== "upcoming") return;
+    const controller = new AbortController();
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    Promise.all([1, 2, 3].map((meet) => getNextUpcomingRaces(meet, today, controller.signal)))
+      .then((lists) => {
+        if (controller.signal.aborted) return;
+        setUpcomingRaces(lists.flat().sort((a, b) => a.race.raceDate.localeCompare(b.race.raceDate) || a.meetCode - b.meetCode || a.race.raceNo - b.race.raceNo));
+        setRaceListState("ready");
+      })
+      .catch(() => { if (!controller.signal.aborted) setRaceListState("error"); });
+    return () => controller.abort();
+  }, [raceType]);
 
   // Close modal on Escape and keep focus inside it
   useEffect(() => {
@@ -139,9 +178,13 @@ export default function HomePage() {
     }
   }, [raceType, venue]);
 
-  const filteredRaces = sampleRaces
-    .filter((r) => r.type === raceType && (venue === "all" || r.venue === venue))
-    .slice(0, 3);
+  const filteredRaces = raceType === "upcoming"
+    ? upcomingRaces.filter(({ race }) => venue === "all" || race.venueName === venue).slice(0, 3).map(({ race }) => ({
+      id: race.id, type: "upcoming" as const, venue: race.venueName ?? race.trackCode,
+      round: String(race.raceNo).padStart(2, "0"), date: race.raceDate, time: race.startTime,
+      horses: race.entryCount, distance: `${race.distance.toLocaleString()}m`,
+    }))
+    : sampleRaces.filter((r) => r.type === "past" && (venue === "all" || r.venue === venue)).slice(0, 3);
 
   const openModal = (race: Race, triggerEl: HTMLElement) => {
     lastActiveElementRef.current = triggerEl;
@@ -189,6 +232,7 @@ export default function HomePage() {
                 <br className="desktop-only" />
                 실제 돈 대신 가상 포인트로, 나만의 레이스를 시작하세요.
               </p>
+              <p className="hero-data-note">베팅 전에 경주 빅데이터로 출전마와 기록을 분석해 보세요.</p>
               <div className="hero-actions">
                 <a
                   href="#races"
@@ -197,6 +241,9 @@ export default function HomePage() {
                 >
                   예정된 경주 도전 <span aria-hidden="true">↗</span>
                 </a>
+                <Link href="/race-data" className="button button-glass button-large">
+                  경주 데이터 분석 <span aria-hidden="true">↗</span>
+                </Link>
                 <a href="#modes" className="button button-glass button-large">
                   서비스 둘러보기 <span aria-hidden="true">→</span>
                 </a>
@@ -241,26 +288,14 @@ export default function HomePage() {
 
         {/* Marquee Ticker */}
         <div className="race-ticker" aria-label="서비스 주요 기능">
-          <div className="ticker-track" aria-hidden="true">
-            <span>RACE INFORMATION</span>
-            <b>✦</b>
-            <span>MAKE YOUR PICK</span>
-            <b>✦</b>
-            <span>VIRTUAL POINTS</span>
-            <b>✦</b>
-            <span>YOUR RACE. YOUR CALL.</span>
-            <b>✦</b>
-            <span>RACE INFORMATION</span>
-            <b>✦</b>
-            <span>MAKE YOUR PICK</span>
-            <b>✦</b>
-            <span>VIRTUAL POINTS</span>
-            <b>✦</b>
-            <span>YOUR RACE. YOUR CALL.</span>
-            <b>✦</b>
+          <div ref={tickerTrackRef} className="ticker-track" aria-hidden="true" style={{ "--ticker-shift": `${-100 / tickerCopies}%` } as React.CSSProperties}>
+            {Array.from({ length: tickerCopies }, (_, copy) => <div className="ticker-group" key={copy}>
+              {["RACE INFORMATION", "MAKE YOUR PICK", "VIRTUAL POINTS", "YOUR RACE. YOUR CALL."].map((label) => <React.Fragment key={label}>
+                <span>{label}</span><b>✦</b>
+              </React.Fragment>)}
+            </div>)}
           </div>
         </div>
-
         {/* 01 / Race Center */}
         <section className="section race-section" id="races" aria-labelledby="racesTitle">
           <div className="container">
@@ -327,7 +362,7 @@ export default function HomePage() {
                   <article key={r.id} className="race-card">
                     <div className="race-card-head">
                       <div>
-                        <div className="race-flag">{r.venue} / SAMPLE RACE</div>
+                        <div className="race-flag">{r.venue} / {raceType === "upcoming" ? "DB RACE" : "SAMPLE RACE"}</div>
                         <div className="race-number">
                           {r.round}
                           <span>R</span>
@@ -349,22 +384,26 @@ export default function HomePage() {
                         </strong>
                         <small>UI 데모용 가상 경주 데이터</small>
                       </div>
-                      <button
+                      {raceType === "upcoming" ? <Link className="race-card-link" href={`/betting/upcoming/${r.id}`}>
+                        예정 경주 예측 →
+                      </Link> : <button
                         type="button"
                         data-open-race={r.id}
                         onClick={(e) => openModal(r, e.currentTarget)}
                       >
                         {r.type === "past" ? "연습하기" : "예측하기"} ↗
-                      </button>
+                      </button>}
                     </div>
                   </article>
                 ))
               ) : (
-                <div className="no-race">선택한 조건에 해당하는 샘플 경주가 없습니다.</div>
+                <div className="no-race">{raceType === "upcoming"
+                  ? raceListState === "loading" ? "실제 예정 경주를 불러오는 중입니다." : raceListState === "error" ? "예정 경주를 불러오지 못했습니다. API 연결을 확인해 주세요." : "선택한 경마장에 예정 경주가 없습니다."
+                  : "선택한 조건에 해당하는 샘플 경주가 없습니다."}</div>
               )}
             </div>
 
-            <div className="sample-strip">
+            <div className="sample-strip" hidden={raceType === "upcoming"}>
               <span className="sample-icon">!</span>
               <p>
                 경주 카드에 표시된 모든 일정·출전마·수치는 <strong>샘플 데이터</strong>입니다. 실제 경주정보와 자동 동기화되지 않습니다.

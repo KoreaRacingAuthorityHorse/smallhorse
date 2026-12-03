@@ -16,7 +16,7 @@ export function createSlipItem(race: SlipRace, mode: PurchaseMode, combinations:
   return mode === "individual" ? { ...base, mode, groupId: null } : { ...base, mode, groupId: id };
 }
 
-export function inspectSlipAddition(slip: BetSlipItem[], item: BetSlipItem, balance: number) {
+export function inspectSlipAddition(slip: BetSlipItem[], item: BetSlipItem, balance: number | null) {
   const existing = currentRaceSlip(slip, item).flatMap((entry) => entry.combinations);
   const keys = new Set(existing.map((line) => `${line.betType}:${selectionKey(line.selections, line.betType)}`));
   const duplicates = item.combinations.filter((line) => keys.has(`${line.betType}:${selectionKey(line.selections, line.betType)}`));
@@ -26,7 +26,7 @@ export function inspectSlipAddition(slip: BetSlipItem[], item: BetSlipItem, bala
 }
 
 /** Cancellation leaves the slip untouched. Approved overlaps remain separate purchase lines. */
-export function appendSlipItem(slip: BetSlipItem[], item: BetSlipItem, balance: number, approveDuplicates = false): BetSlipItem[] {
+export function appendSlipItem(slip: BetSlipItem[], item: BetSlipItem, balance: number | null, approveDuplicates = false): BetSlipItem[] {
   const inspection = inspectSlipAddition(slip, item, balance);
   if (inspection.error) throw new Error(inspection.error);
   if (inspection.duplicates.length && !approveDuplicates) return slip;

@@ -1,0 +1,92 @@
+.page { width: min(1120px, calc(100% - 40px)); min-height: 65vh; margin: 0 auto; padding: 48px 0 90px; color: #302925; }
+.eyebrow { margin: 0 0 8px; color: #9b7754; font-size: 11px; font-weight: 800; letter-spacing: .16em; }
+.page h1 { margin: 0; font: 700 clamp(28px, 5vw, 40px)/1.2 Georgia, serif; }
+.description { margin: 12px 0 28px; color: #746b61; font-size: 14px; }
+.page h2 { margin: 0; font-size: 17px; }
+.notice { padding: 22px; border: 1px solid #e8ded4; border-radius: 6px; background: #fffdf9; color: #655b52; }
+.notice p { margin: 0 0 8px; }
+.notice a, .notice button { color: #713c46; font: inherit; font-weight: 800; }
+.notice button { padding: 0; border: 0; background: transparent; cursor: pointer; }
+.actions { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 14px; }
+.summarySection, .filterPanel { margin: 0 0 24px; }
+.summarySection > h2 { margin-bottom: 12px; }
+.summaryGrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+.summaryGrid article { display: grid; align-content: space-between; gap: 9px; min-width: 0; padding: 14px 12px; border: 1px solid #e8ded4; border-radius: 6px; background: #fffdf9; }
+.summaryGrid span { color: #746b61; font-size: 12px; }
+.summaryGrid strong { overflow-wrap: anywhere; color: #713c46; font-size: clamp(15px, 2vw, 20px); }
+.subtle { margin: 10px 0 0; color: #81776d; font-size: 13px; }
+.inlineError { margin: 10px 0 0; color: #9c3030; font-size: 13px; }
+.dateRangeHint { margin: 10px 0 0; color: #81776d; font-size: 12px; }
+.sectionHeading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 13px; }
+.sectionHeading > div { display: flex; align-items: baseline; gap: 10px; }
+.sectionHeading span, .listToolbar > span { color: #81776d; font-size: 12px; }
+.tabs { display: flex; gap: 7px; margin: 0 0 14px; border-bottom: 1px solid #e8ded4; }
+.tabs button { padding: 9px 13px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: #746b61; font: inherit; font-size: 13px; cursor: pointer; }
+.tabs .activeTab { border-bottom-color: #713c46; color: #713c46; font-weight: 800; }
+.filters { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.filters label { display: grid; gap: 5px; color: #746b61; font-size: 11px; font-weight: 700; }
+.filters input, .filters select { min-height: 36px; padding: 6px 9px; border: 1px solid #ded4ca; border-radius: 4px; background: #fffdf9; color: #302925; font: inherit; font-size: 12px; }
+.resetButton { min-height: 36px; padding: 6px 11px; border: 1px solid #ded4ca; border-radius: 4px; background: #fff; color: #713c46; font: inherit; font-size: 12px; cursor: pointer; }
+.listToolbar { display: flex; justify-content: space-between; align-items: center; margin: 18px 0 12px; }
+.listToolbar > div { display: inline-flex; gap: 4px; padding: 3px; border: 1px solid #e8ded4; border-radius: 5px; background: #fffdf9; }
+.listToolbar button { padding: 6px 11px; border: 0; border-radius: 3px; background: transparent; color: #746b61; font: inherit; font-size: 12px; cursor: pointer; }
+.listToolbar .selectedView { background: #713c46; color: white; }
+.list { display: grid; gap: 14px; }
+.raceGroup { overflow: hidden; border: 1px solid #e8ded4; border-radius: 6px; background: #fffdf9; }
+.groupToggle { display: flex; width: 100%; justify-content: space-between; align-items: center; padding: 15px 18px; border: 0; background: #f8f3ed; color: #302925; text-align: left; cursor: pointer; }
+.groupToggle span { display: grid; gap: 5px; }
+.groupToggle strong { font-size: 14px; }
+.groupToggle small { color: #746b61; font-size: 12px; }
+.groupToggle > b { color: #713c46; font-size: 20px; }
+.groupItems { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 12px; }
+.card { min-width: 0; padding: 16px; border: 1px solid #eee7df; border-radius: 5px; background: white; }
+.cardHead { display: flex; justify-content: space-between; gap: 16px; padding-bottom: 11px; border-bottom: 1px solid #eee7df; }
+.cardHead div { display: grid; gap: 5px; }
+.cardHead strong { color: #713c46; font-size: 14px; }
+.cardHead time { color: #81776d; font-size: 12px; }
+.cardHead > b { color: #713c46; white-space: nowrap; }
+.combo { margin: 12px 0 4px; color: #655b52; font-size: 13px; overflow-wrap: anywhere; }
+.comboCount { margin: 0; color: #81776d; font-size: 11px; }
+.statuses { display: flex; flex-wrap: wrap; gap: 7px; margin: 12px 0; }
+.statuses span { display: inline-flex; gap: 5px; align-items: center; padding: 5px 8px; border: 1px solid #e8ded4; border-radius: 999px; background: #fff; font-size: 11px; }
+.statuses b { color: #81776d; }
+.statuses i { color: #713c46; font-style: normal; font-weight: 800; }
+.detail { display: inline-flex; margin-top: 3px; color: #713c46; font-size: 12px; font-weight: 800; }
+.tableWrap { width: 100%; overflow-x: auto; border: 1px solid #e8ded4; border-radius: 6px; background: #fffdf9; }
+.table { width: 100%; min-width: 980px; border-collapse: collapse; font-size: 14px; text-align: left; }
+.table th, .table td { padding: 12px 10px; border-bottom: 1px solid #eee7df; vertical-align: top; }
+.table th { background: #f8f3ed; color: #655b52; font-weight: 800; white-space: nowrap; }
+.table tbody tr:last-child td { border-bottom: 0; }
+.table td { color: #514941; }
+.tableRace { white-space: nowrap; }
+.table td a { color: #713c46; font-weight: 800; white-space: nowrap; }
+.tableBet, .tableAmount { font-size: inherit; font-weight: 700; }
+.tableAmount { color: #713c46 !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tableCombo { min-width: 190px; max-width: 290px; overflow-wrap: anywhere; font-size: inherit; line-height: 1.65; }
+.tableComboList { display: grid; gap: 5px; }
+.tableComboLine { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; }
+.tableComboHorse { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.tableComboHorse > b { display: inline-grid; flex: none; place-items: center; min-width: 27px; height: 27px; padding: 0 4px; border: 1px solid #e4d6c5; border-radius: 5px; color: #702432; background: #f7f0e7; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.tableComboHorse > span { color: #514941; font-size: inherit; }
+.comboSeparator { color: #8b7d6c !important; font-weight: 700; }
+.pagination { display: flex; justify-content: center; align-items: center; gap: 16px; margin-top: 24px; }
+.pagination button { padding: 8px 12px; border: 1px solid #e8ded4; border-radius: 4px; background: #fffdf9; color: #713c46; cursor: pointer; }
+.pagination button:disabled { opacity: .45; cursor: default; }
+.detail:focus-visible, .notice a:focus-visible, .notice button:focus-visible, .filters input:focus-visible, .filters select:focus-visible, .tabs button:focus-visible, .listToolbar button:focus-visible, .groupToggle:focus-visible, .pagination button:focus-visible { outline: 3px solid #b58678; outline-offset: 2px; }
+@media (max-width: 760px) {
+  .page { width: calc(100% - 30px); padding-top: 34px; }
+  .groupItems { grid-template-columns: minmax(0, 1fr); }
+  .summaryGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filters label, .filters input, .filters select { min-width: 0; width: 100%; }
+}
+@media (max-width: 440px) {
+  .summaryGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .summaryGrid { gap: 8px; }
+  .summaryGrid article { padding: 12px; }
+  .tabs { gap: 0; }
+  .tabs button { flex: 1; padding-inline: 6px; font-size: 12px; }
+  .groupToggle { padding: 13px; }
+  .groupItems { padding: 8px; }
+  .card { padding: 13px; }
+}
