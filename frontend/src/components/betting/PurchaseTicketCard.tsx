@@ -31,7 +31,6 @@ export default function PurchaseTicketCard({ ticketNumber, raceLabel, confirmedA
     {recent && <span className={styles.recentLabel}>방금 구매</span>}
     <div className={styles.ticketBody}>
       <div className={styles.ticketRace}><span>UPCOMING RACE</span><strong>{raceLabel}</strong></div>
-      {combinationPurchase && <p className={styles.combinationLabel}>{combinationIndex != null && purchaseCombinationCount != null ? `조합 구매 · ${combinationIndex}/${purchaseCombinationCount}` : `조합 구매 · ${combinationCount}개 조합`}</p>}
       <div className={styles.ticketLines}>
         {lines.map((line, index) => <div className={`${styles.ticketLine} ${line.unitStake === undefined ? styles.ticketLineNoStake : ""}`} key={line.lineId ?? `${line.betType}-${index}`}>
           <span className={styles.betBadge}>{names[line.betType] ?? line.betType}</span>
@@ -42,7 +41,7 @@ export default function PurchaseTicketCard({ ticketNumber, raceLabel, confirmedA
       </div>
       {children}
     </div>
-    <div className={styles.ticketPerforation}><span>구매 {new Date(confirmedAt).toLocaleString("ko-KR", { dateStyle: "short", timeStyle: "short" })}</span><b>{amountLabel} {formatPoints(totalStake)}</b></div>
+    <div className={styles.ticketPerforation}><span className={styles.ticketPurchaseMeta}>구매 {new Date(confirmedAt).toLocaleString("ko-KR", { dateStyle: "short", timeStyle: "short" })}{combinationPurchase && <i className={styles.combinationLabel}>{combinationIndex != null && purchaseCombinationCount != null ? `조합 구매 · ${combinationIndex}/${purchaseCombinationCount}` : `조합 구매 · ${combinationCount}개 조합`}</i>}</span><b>{amountLabel} {formatPoints(totalStake)}</b></div>
     <Link className={styles.ticketLink} href={href}>마권 상세 보기 <span aria-hidden="true">↗</span></Link>
   </article>;
 }

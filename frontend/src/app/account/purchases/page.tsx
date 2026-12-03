@@ -215,8 +215,8 @@ export default function PurchaseHistoryPage() {
           <article><span>정산 대기 마권</span><strong>{summary.pendingSettlementCount.toLocaleString("ko-KR")}건</strong></article>
           <article><span>구매 건수</span><strong>{summary.purchaseCount.toLocaleString("ko-KR")}건</strong></article>
           <article><span>구매 조합 수</span><strong>{summary.ticketCount.toLocaleString("ko-KR")}개</strong></article>
-          <article><span>적중 마권</span><strong>{summary.hitPurchaseCount === null ? "결과 데이터 없음" : `${summary.hitPurchaseCount.toLocaleString("ko-KR")}건`}</strong></article>
-          <article><span>정산 완료 지급 금액</span><strong>{summary.completedPayoutAmount === null ? "정산 데이터 없음" : points(summary.completedPayoutAmount)}</strong></article>
+          <article><span>적중 마권</span><strong>{summary.hitPurchaseCount === null ? "-" : `${summary.hitPurchaseCount.toLocaleString("ko-KR")}건`}</strong></article>
+          <article><span>정산 완료 지급 금액</span><strong>{summary.completedPayoutAmount === null ? "-" : points(summary.completedPayoutAmount)}</strong></article>
         </div>}
         {summaryState === "ready" && summary?.totalStake === 0 && <p className={styles.subtle}>선택한 조건에 해당하는 구매 요약이 없습니다.</p>}
       </section>}

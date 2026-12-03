@@ -10,8 +10,8 @@
 .actions { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 14px; }
 .summarySection, .filterPanel { margin: 0 0 24px; }
 .summarySection > h2 { margin-bottom: 12px; }
-.summaryGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.summaryGrid article { display: grid; gap: 9px; min-width: 0; padding: 17px; border: 1px solid #e8ded4; border-radius: 6px; background: #fffdf9; }
+.summaryGrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+.summaryGrid article { display: grid; align-content: space-between; gap: 9px; min-width: 0; padding: 14px 12px; border: 1px solid #e8ded4; border-radius: 6px; background: #fffdf9; }
 .summaryGrid span { color: #746b61; font-size: 12px; }
 .summaryGrid strong { overflow-wrap: anywhere; color: #713c46; font-size: clamp(15px, 2vw, 20px); }
 .subtle { margin: 10px 0 0; color: #81776d; font-size: 13px; }
@@ -67,11 +67,12 @@
 @media (max-width: 760px) {
   .page { width: calc(100% - 30px); padding-top: 34px; }
   .groupItems { grid-template-columns: minmax(0, 1fr); }
-  .summaryGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .summaryGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .filters label, .filters input, .filters select { min-width: 0; width: 100%; }
 }
 @media (max-width: 440px) {
+  .summaryGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .summaryGrid { gap: 8px; }
   .summaryGrid article { padding: 12px; }
   .tabs { gap: 0; }
