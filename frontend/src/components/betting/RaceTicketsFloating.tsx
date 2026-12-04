@@ -42,7 +42,11 @@ function RaceTicketsFloatingInstance({ raceId, raceLabel, entries, userId, refre
     ...line,
     selections: line.selections.map((selection) => {
       const entry = entriesByNumber.get(selection.horseNo);
-      return { ...selection, horseName: entry?.horseName, jockeyName: entry?.jockeyName };
+      return {
+        ...selection,
+        horseName: selection.horseName || entry?.horseName,
+        jockeyName: selection.jockeyName || entry?.jockeyName,
+      };
     }),
   }));
   const recentReceipts = recentPurchases.map((purchase) => ({ purchase, lines: ticketLines(purchase) }));

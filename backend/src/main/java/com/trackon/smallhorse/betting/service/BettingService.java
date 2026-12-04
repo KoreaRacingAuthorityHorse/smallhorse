@@ -177,11 +177,26 @@ public class BettingService {
 
     private String hash(PurchaseRequest request) {
         try {
+            // Hash the semantic purchase, not the JSON array ordering. Line order and
+            // the selection order of unordered pools do not change the purchased bets.
+            List<Line> canonicalLines = request.lines().stream()
+                    .map(line -> new Line(line.lineId(), line.betType(), canonicalSelections(line), line.unitStake()))
+                    .sorted(java.util.Comparator.comparing(Line::lineId))
+                    .toList();
+            PurchaseRequest canonicalRequest = new PurchaseRequest(
+                    request.requestId(), request.raceId(), request.raceKind(), canonicalLines);
             return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
-                    .digest(writeJson(request).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                    .digest(writeJson(canonicalRequest).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         } catch (java.security.NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    private List<Selection> canonicalSelections(Line line) {
+        java.util.Comparator<Selection> comparator = line.betType().requiresPositions()
+                ? java.util.Comparator.comparing(Selection::position).thenComparing(Selection::horseNo)
+                : java.util.Comparator.comparing(Selection::horseNo);
+        return line.selections().stream().sorted(comparator).toList();
     }
 
 }
