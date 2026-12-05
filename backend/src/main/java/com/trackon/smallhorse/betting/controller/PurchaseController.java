@@ -78,9 +78,10 @@ public class PurchaseController {
                                 @RequestParam(defaultValue = "ALL") String settlementStatus,
                                 @RequestParam(defaultValue = "RECENT") String sort,
                                 @RequestParam(defaultValue = "false") boolean includeCombinations,
-                                @RequestParam(required = false) String cursor) {
+                                @RequestParam(required = false) String cursor,
+                                @RequestParam(required = false) Long slotId) {
         return queryService.history(userId(jwt), raceId, page, size, from, to, dateBasis, meetCode, betType,
-                resultStatus, settlementStatus, sort, includeCombinations, cursor);
+                resultStatus, settlementStatus, sort, includeCombinations, cursor, slotId);
     }
 
     private static long userId(Jwt jwt) {

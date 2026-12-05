@@ -7,10 +7,10 @@ import FloatingPurchaseReceipt from "./FloatingPurchaseReceipt";
 import { groupTicketLines } from "@/lib/ticket-groups";
 import type { RaceEntry } from "@/types/racing";
 
-type PurchaseLine = { lineId: string; ticketId?: string | null; betType: string; selections: { horseNo: number; position: number | null; horseName?: string | null; jockeyName?: string | null }[]; unitStake: number };
-type Purchase = { id: string; raceId: number; totalStake: number; confirmedAt: string; combinations: PurchaseLine[]; combinationCount: number };
+type PurchaseLine = { lineId: string; ticketId?: string | null; slotId: number; slotOrder: number; mode: "INDIVIDUAL" | "COMBINATION"; betType: string; selections: { horseNo: number; position: number | null; horseName?: string | null; jockeyName?: string | null; bodyWeightKg?: number | null; bodyWeightDelta?: number | null }[]; unitStake: number };
+type Purchase = { id: string; raceId: number; totalStake: number; confirmedAt: string; combinations: PurchaseLine[]; combinationCount: number; slotCount: number };
 type PurchasePage = { items: Purchase[]; page: number; totalPages: number; nextCursor?: string | null };
-type Summary = { raceId: number | null; purchaseCount: number; ticketCount: number };
+type Summary = { raceId: number | null; purchaseCount: number; slotCount: number; ticketCount: number; totalStake: number };
 
 // 같은 출처의 Next rewrite를 사용해 로그인 쿠키를 안정적으로 백엔드에 전달한다.
 const API = "";
@@ -46,6 +46,8 @@ function RaceTicketsFloatingInstance({ raceId, raceLabel, entries, userId, refre
         ...selection,
         horseName: selection.horseName || entry?.horseName,
         jockeyName: selection.jockeyName || entry?.jockeyName,
+        bodyWeightKg: selection.bodyWeightKg ?? entry?.bodyWeight,
+        bodyWeightDelta: selection.bodyWeightDelta ?? entry?.bodyWeightDelta,
       };
     }),
   }));
@@ -201,16 +203,16 @@ function RaceTicketsFloatingInstance({ raceId, raceLabel, entries, userId, refre
     </button>
     {open && <div className={`${styles.backdrop} ${closing ? styles.backdropClosing : ""}`} onMouseDown={(event) => { if (event.target === event.currentTarget) closePanel(); }}>
       <section ref={panel} id="race-tickets-panel" className={`${styles.panel} ${closing ? styles.panelClosing : ""}`} role="dialog" aria-modal="true" aria-labelledby="race-tickets-title" tabIndex={-1}>
-        <header className={styles.header}><div><p>UPCOMING RACE · #{raceId}</p><h2 id="race-tickets-title">{raceTitle} 구매내역</h2><p className={styles.headerSummary}>{summary ? `${summary.purchaseCount}회 구매 · 총 ${summary.ticketCount}장` : "구매 내역을 불러오는 중입니다."}</p></div><button type="button" className={styles.close} onClick={closePanel} aria-label="마권 패널 닫기">×</button></header>
+        <header className={styles.header}><div><p>UPCOMING RACE · #{raceId}</p><h2 id="race-tickets-title">{raceTitle} 구매내역</h2><p className={styles.headerSummary}>{summary ? `${summary.purchaseCount}건 구매 · ${summary.slotCount}슬롯 · ${summary.ticketCount}개 마권 · 총 ${summary.totalStake.toLocaleString("ko-KR")}P` : "구매 내역을 불러오는 중입니다."}</p></div><button type="button" className={styles.close} onClick={closePanel} aria-label="마권 패널 닫기">×</button></header>
         {state === "loading" && <p className={styles.message} role="status">마권 수를 불러오는 중입니다.</p>}
         {state === "error" && <div className={styles.message} role="alert"><p>현재 경주의 마권 수를 불러오지 못했습니다.</p><button type="button" onClick={() => setRetry((value) => value + 1)}>다시 시도</button></div>}
         {state === "ready" && summary && <>
           <div className={styles.list}>
             {recentReceipts.length > 0 && <section className={styles.group} aria-labelledby="recent-tickets-title"><h3 id="recent-tickets-title">방금 구매한 마권 <span>({recentTicketCount}장)</span></h3>
-            {recentReceipts.map(({ purchase, lines, key }) => <FloatingPurchaseReceipt key={key} confirmedAt={purchase.confirmedAt} totalStake={lines.reduce((sum, line) => sum + line.unitStake, 0)} href={`/betting/upcoming/${raceId}/result/${encodeURIComponent(purchase.id)}`} lines={lines} recent />)}
+            {recentReceipts.map(({ purchase, lines, key }) => <FloatingPurchaseReceipt key={key} confirmedAt={purchase.confirmedAt} totalStake={lines.reduce((sum, line) => sum + line.unitStake, 0)} href={`/betting/upcoming/${raceId}/result/${encodeURIComponent(purchase.id)}`} lines={lines} slotCount={purchase.slotCount} recent />)}
             </section>}
             {previousReceipts.length > 0 && <section className={styles.group} aria-labelledby="previous-tickets-title">{recentReceipts.length > 0 && <h3 id="previous-tickets-title">이전 구매 내역</h3>}
-            {previousReceipts.map(({ purchase, lines, key }) => <FloatingPurchaseReceipt key={key} confirmedAt={purchase.confirmedAt} totalStake={lines.reduce((sum, line) => sum + line.unitStake, 0)} href={`/betting/upcoming/${raceId}/result/${encodeURIComponent(purchase.id)}`} lines={lines} />)}
+            {previousReceipts.map(({ purchase, lines, key }) => <FloatingPurchaseReceipt key={key} confirmedAt={purchase.confirmedAt} totalStake={lines.reduce((sum, line) => sum + line.unitStake, 0)} href={`/betting/upcoming/${raceId}/result/${encodeURIComponent(purchase.id)}`} lines={lines} slotCount={purchase.slotCount} />)}
             </section>}
             {listState === "loading" && <p className={styles.message} role="status">내역을 불러오는 중입니다.</p>}
             {listState === "error" && <div className={styles.message} role="alert"><p>내역을 불러오지 못했습니다.</p><button type="button" onClick={() => void fetchAll()}>다시 시도</button></div>}

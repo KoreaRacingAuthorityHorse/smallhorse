@@ -1,3 +1,4 @@
 # etc
 .agents
+.gradle/
 .gradle-cache/

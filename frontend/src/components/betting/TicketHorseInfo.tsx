@@ -5,6 +5,8 @@ type Props = {
   horseName?: string | null;
   jockeyName?: string | null;
   position?: number | null;
+  bodyWeightKg?: number | null;
+  bodyWeightDelta?: number | null;
   truncateName?: boolean;
 };
 
@@ -15,7 +17,7 @@ function displayName(name: string | null | undefined, horseNo: number, truncate:
   return characters.length > 6 ? `${characters.slice(0, 6).join("")}...` : value;
 }
 
-export default function TicketHorseInfo({ horseNo, horseName, jockeyName, position, truncateName = false }: Props) {
+export default function TicketHorseInfo({ horseNo, horseName, jockeyName, position, bodyWeightKg, bodyWeightDelta, truncateName = false }: Props) {
   return <span className={styles.horseInfo}>
     <span className={styles.horseNumberWrap}>
       <b className={styles.horseNo}>{horseNo}</b>
@@ -23,7 +25,7 @@ export default function TicketHorseInfo({ horseNo, horseName, jockeyName, positi
     </span>
     <span className={styles.horseIdentity}>
       <strong className={styles.horseName}>{displayName(horseName, horseNo, truncateName)}</strong>
-      <small className={styles.jockeyName}>{jockeyName ? `기수 ${jockeyName}` : "기수 정보 없음"}</small>
+      <small className={styles.jockeyName}>{jockeyName ? `기수 ${jockeyName}` : "기수 정보 없음"}{bodyWeightKg != null && ` · ${bodyWeightKg}kg${bodyWeightDelta == null ? "" : ` (${bodyWeightDelta > 0 ? "+" : ""}${bodyWeightDelta})`}`}</small>
     </span>
   </span>;
 }

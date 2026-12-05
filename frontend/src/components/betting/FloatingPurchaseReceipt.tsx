@@ -12,12 +12,13 @@ const betNames: Record<string, string> = {
 const points = (amount: number) => `${amount.toLocaleString("ko-KR")}P`;
 
 export default function FloatingPurchaseReceipt({
-  confirmedAt, totalStake, href, lines, recent = false,
+  confirmedAt, totalStake, href, lines, slotCount, recent = false,
 }: {
   confirmedAt: string;
   totalStake: number;
   href: string;
   lines: TicketLine[];
+  slotCount?: number;
   recent?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -27,7 +28,7 @@ export default function FloatingPurchaseReceipt({
 
   return <article className={`${styles.purchase} ${recent ? styles.recent : ""}`}>
     <div className={styles.purchaseHead}>
-      <div className={styles.race}><span className={styles.headBetNames}>{betTypes.join(" · ")}</span>{recent && <b>방금 구매</b>}</div>
+      <div className={styles.race}><span className={styles.headBetNames}>{betTypes.join(" · ")}</span>{slotCount != null && <small>{slotCount}슬롯 · {lines.length}마권</small>}{recent && <b>방금 구매</b>}</div>
       <time dateTime={confirmedAt}>{new Date(confirmedAt).toLocaleString("ko-KR", { dateStyle: "short", timeStyle: "short" })}</time>
     </div>
 

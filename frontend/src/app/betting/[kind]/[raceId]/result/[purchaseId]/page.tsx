@@ -11,13 +11,15 @@ import { settleAndCreditPurchase, type PurchaseSettlement } from "@/lib/past-rac
 import type { BlindRace, LearningStats, RaceReveal } from "@/lib/past-race/types";
 import type { BetPurchase } from "@/types/racing";
 import { getBetTypeMeta } from "@/lib/betting";
-import { groupTicketLines } from "@/lib/ticket-groups";
+import { createServerPurchase, PurchaseApiError } from "@/lib/purchase-api";
+import { pendingPurchaseKey, readPendingPurchase, type PendingPurchaseRequest } from "@/lib/pending-purchase";
+import { useAuth, useUpdatePointBalance } from "@/components/auth-context";
 import { getUpcomingRaceDetail } from "@/lib/upcoming-races";
 import styles from "./result.module.css";
 import "../../../../../races/[id]/racing.css";
 
 type Settled = Extract<PurchaseSettlement, { status: "settled" }>;
-type ViewState = { status: "loading" } | { status: "missing"; message: string; source: "server" | "browser" } | { status: "pending"; purchase: BetPurchase; entries: Map<number, { horseName: string; jockeyName: string }> } |
+type ViewState = { status: "loading" } | { status: "missing"; message: string; source: "server" | "browser" } | { status: "pending"; purchase: BetPurchase; entries: Map<number, { horseName: string; jockeyName: string; bodyWeight?: number | null; bodyWeightDelta?: number | null }> } |
   { status: "settled"; purchase: BetPurchase; reveal: RaceReveal; race: BlindRace; settlement: Settled; stats: LearningStats | null } |
   { status: "unavailable"; purchase: BetPurchase; reasons: string[] };
 
@@ -28,12 +30,21 @@ const ORDERED_POOLS = new Set(["쌍승", "삼쌍승"]);
 
 export default function PurchaseResultPage({ params }: { params: Promise<{ kind: string; raceId: string; purchaseId: string }> }) {
   const [view, setView] = useState<ViewState>({ status: "loading" });
+  const user = useAuth();
+  const updateBalance = useUpdatePointBalance();
+  const [retryRequest, setRetryRequest] = useState<PendingPurchaseRequest | null>(null);
+  const [retryMessage, setRetryMessage] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
 
   useEffect(() => {
     let active = true;
     async function restore() {
       try {
         const { kind, raceId, purchaseId } = await params;
+        if (kind === "upcoming" && user) {
+          const pending = readPendingPurchase(user.id, raceId);
+          if (pending?.id === purchaseId && active) setRetryRequest(pending);
+        }
         if (kind !== "upcoming" && kind !== "pastBlind") { if (active) setView({ status: "missing", source: "server", message: "지원하지 않는 구매 유형입니다." }); return; }
         let snapshot: StoredPurchaseSnapshot | null = null;
         let purchase: BetPurchase | undefined;
@@ -45,9 +56,10 @@ export default function PurchaseResultPage({ params }: { params: Promise<{ kind:
               : `서버에서 구매 기록을 불러오지 못했습니다. (HTTP ${response.status})` });
             return;
           }
-          const saved = await response.json() as { id: string; raceId: number; totalStake: number; confirmedAt: string; lines: Array<{ lineId: string; betType: BetPurchase["combinations"][number]["betType"]; unitStake: number; selections: BetPurchase["combinations"][number]["selections"]; slipItemId?: string; mode?: "individual" | "combination"; groupId?: string | null }> };
-          const lines = saved.lines.map((line) => ({ ...line, raceId: String(saved.raceId), raceKind: "upcoming" as const, slipItemId: line.slipItemId ?? line.lineId, mode: line.mode ?? "individual" as const, groupId: line.groupId ?? null }));
-          purchase = { id: saved.id, raceId: String(saved.raceId), raceKind: "upcoming", mode: "individual", combinations: lines, lines, totalStake: saved.totalStake, confirmedAt: saved.confirmedAt, resultStatus: "pending" };
+          const saved = await response.json() as { id: string; raceId: number; totalStake: number; slotCount: number; confirmedAt: string; combinations: Array<{ lineId: string; ticketId: string; slotId: number; slotOrder: number; mode: "INDIVIDUAL" | "COMBINATION"; betType: BetPurchase["combinations"][number]["betType"]; unitStake: number; selections: { horseNo: number; position: number | null; horseName: string | null; jockeyName: string | null; bodyWeightKg: number | null; bodyWeightDelta: number | null }[] }> };
+          const lines = saved.combinations.map((line) => ({ ...line, selections: line.selections.map(({ horseNo, position, horseName, jockeyName, bodyWeightKg, bodyWeightDelta }) => ({ horseNo, position: position ?? undefined, horseName, jockeyName, bodyWeightKg, bodyWeightDelta })),
+            raceId: String(saved.raceId), raceKind: "upcoming" as const, slipItemId: line.ticketId, mode: line.mode === "COMBINATION" ? "combination" as const : "individual" as const, groupId: line.mode === "COMBINATION" ? String(line.slotId) : null }));
+          purchase = { id: saved.id, raceId: String(saved.raceId), raceKind: "upcoming", mode: new Set(lines.map((line) => line.mode)).size > 1 ? "mixed" : lines[0]?.mode ?? "individual", combinations: lines, lines, totalStake: saved.totalStake, confirmedAt: saved.confirmedAt, resultStatus: "pending" };
         } else {
           snapshot = readPurchaseSnapshot(purchaseId) as StoredPurchaseSnapshot | null;
           purchase = snapshot?.purchase;
@@ -64,8 +76,8 @@ export default function PurchaseResultPage({ params }: { params: Promise<{ kind:
           // The saved purchase is the source of truth for the receipt. Race entries
           // only add horse and jockey labels, so their API may fail independently.
           const entries = await getUpcomingRaceDetail(raceId)
-            .then((detail) => new Map(detail.entries.map((entry) => [entry.horseNo, { horseName: entry.horseName, jockeyName: entry.jockeyName }])))
-            .catch(() => new Map<number, { horseName: string; jockeyName: string }>());
+            .then((detail) => new Map(detail.entries.map((entry) => [entry.horseNo, { horseName: entry.horseName, jockeyName: entry.jockeyName, bodyWeight: entry.bodyWeight ?? null, bodyWeightDelta: entry.bodyWeightDelta ?? null }])))
+            .catch(() => new Map<number, { horseName: string; jockeyName: string; bodyWeight?: number | null; bodyWeightDelta?: number | null }>());
           if (active) setView({ status: "pending", purchase, entries });
           return;
         }
@@ -96,9 +108,24 @@ export default function PurchaseResultPage({ params }: { params: Promise<{ kind:
     }
     void restore();
     return () => { active = false; };
-  }, [params]);
+  }, [params, user]);
 
-  const ticketGroups = view.status === "pending" ? groupTicketLines(view.purchase.lines ?? []) : [];
+  async function retryPendingPurchase() {
+    if (!retryRequest || !user || retrying) return;
+    setRetrying(true); setRetryMessage(null);
+    try {
+      const result = await createServerPurchase(retryRequest.raceId, retryRequest.items, retryRequest.id);
+      updateBalance(result.balance);
+      sessionStorage.removeItem(pendingPurchaseKey(user.id, retryRequest.raceId));
+      setRetryRequest(null); setRetryMessage("구매가 확인됐습니다. 영수증을 다시 불러옵니다.");
+      const { raceId } = await params;
+      window.location.replace(`/betting/upcoming/${raceId}/result/${encodeURIComponent(result.purchase.id)}`);
+    } catch (error) {
+      setRetryMessage(error instanceof PurchaseApiError ? error.message : "응답을 확인하지 못했습니다. 같은 요청으로 다시 시도할 수 있습니다.");
+    } finally { setRetrying(false); }
+  }
+
+  const ticketGroups = view.status === "pending" ? (view.purchase.lines ?? []).map((line) => [line]) : [];
 
   return <div className="bet-page"><AppHeader active="bet-upcoming" /><main className="bet-main"><div className="bet-container">
     <Link className="bet-back" href="/account/purchases">← 구매 목록</Link>
@@ -107,7 +134,8 @@ export default function PurchaseResultPage({ params }: { params: Promise<{ kind:
       <div className={styles.loadingGrid}><div className={styles.loadingMain}><i /><i /><i /><i /></div><div className={styles.loadingSide}><i /><i /><i /></div></div>
       <div className={styles.loadingTable}><i /><i /><i /><i /><i /></div>
     </section>}
-    {view.status === "missing" && <section className="bet-panel"><h1>구매 기록을 불러오지 못했습니다</h1><p>{view.message}</p>{view.source === "browser" && <p className="bet-muted">지난 경주 모의베팅 기록은 구매한 브라우저에 저장됩니다.</p>}</section>}
+    {view.status === "missing" && <section className="bet-panel"><h1>구매 기록을 불러오지 못했습니다</h1><p>{view.message}</p>{view.source === "browser" && <p className="bet-muted">지난 경주 모의베팅 기록은 구매한 브라우저에 저장됩니다.</p>}{retryRequest && <div className={styles.recovery}><h2>구매 요청 복구</h2><p>저장된 요청 {retryRequest.id}를 같은 번호로 다시 보내 구매 상태를 확인합니다.</p>{retryMessage && <p role="status">{retryMessage}</p>}<button type="button" disabled={retrying} onClick={() => void retryPendingPurchase()}>{retrying ? "확인 중…" : "같은 요청으로 다시 확인"}</button></div>}</section>}
+    {view.status === "pending" && retryRequest && <div className={styles.recovery}><p>확정 요청 스냅샷이 이 브라우저에 남아 있습니다.</p>{retryMessage && <p role="status">{retryMessage}</p>}<button type="button" disabled={retrying} onClick={() => void retryPendingPurchase()}>{retrying ? "확인 중…" : "구매 요청 다시 확인"}</button><button type="button" disabled={retrying} onClick={() => { sessionStorage.removeItem(pendingPurchaseKey(user!.id, retryRequest.raceId)); setRetryRequest(null); }}>복구 기록 지우기</button></div>}
     {view.status === "pending" && <section className={styles.receipt} aria-labelledby="receipt-title">
       <header className={styles.receiptHeader}>
         <div><p className={styles.receiptEyebrow}>TRACK:ON · PURCHASE RECEIPT</p><h1 id="receipt-title">마권 상세</h1><p className={styles.receiptLead}>구매가 접수되었습니다. 경주 결과가 확정되면 마권을 정산합니다.</p></div>
@@ -121,20 +149,20 @@ export default function PurchaseResultPage({ params }: { params: Promise<{ kind:
       <div className={styles.receiptSectionHead}><div><p>YOUR PICKS</p><h2>구매 마권</h2></div><span>{ticketGroups.length}장</span></div>
       <ol className={styles.receiptLines}>{ticketGroups.map((ticketLines, ticketIndex) => {
         const firstLine = ticketLines[0];
-        const isCombination = ticketLines.length > 1;
+        const isCombination = firstLine.mode === "combination";
         const ticketTotal = ticketLines.reduce((sum, line) => sum + line.unitStake, 0);
         return <li className={styles.ticketGroup} key={`${firstLine.ticketId ?? firstLine.lineId ?? ticketIndex}`}>
           <div className={styles.ticketGroupHead}>
             <strong>{getBetTypeMeta(firstLine.betType).label}식</strong>
-            <span>{isCombination ? `${ticketLines.length}개 조합` : "개별"}</span>
+            <span>슬롯 {firstLine.slotOrder ?? ticketIndex + 1} · {firstLine.mode === "combination" ? "조합" : "개별"}</span>
             <b>{formatPoints(ticketTotal)}P</b>
           </div>
           <ol className={styles.ticketGroupLines}>{ticketLines.map((line, lineIndex) => <li key={line.lineId} className={isCombination ? styles.combinationRow : undefined}>
         {isCombination && <span className={styles.combinationNumber} aria-label={`조합 ${lineIndex + 1}`}>{String(lineIndex + 1).padStart(2, "0")}</span>}
         <div className={styles.lineDetails}><p>{line.selections.map((selection, selectionIndex) => { const entry = view.entries.get(selection.horseNo); return <span key={`${selection.position ?? "pick"}-${selection.horseNo}`}>
           <span className={styles.horseBlock}>
-            {selection.position && <b className={styles.rankLabel}>{selection.position}착</b>}
-            <span className={styles.horseInfo}><strong className={styles.horseName}><i>{selection.horseNo}</i><span className={(entry?.horseName ?? "말 이름 미제공").length >= 5 ? styles.longHorseName : undefined}>{entry?.horseName ?? "말 이름 미제공"}</span></strong><small className={styles.jockeyName}><span>기수</span> {entry?.jockeyName ?? "미제공"}</small></span>
+            {selection.position != null && <b className={styles.rankLabel}>{selection.position}착</b>}
+            <span className={styles.horseInfo}><strong className={styles.horseName}><i>{selection.horseNo}</i><span className={(selection.horseName ?? entry?.horseName ?? "말 이름 미제공").length >= 5 ? styles.longHorseName : undefined}>{selection.horseName ?? entry?.horseName ?? "말 이름 미제공"}</span></strong><small className={styles.jockeyName}><span>기수</span> {selection.jockeyName ?? entry?.jockeyName ?? "미제공"}{(selection.bodyWeightKg ?? entry?.bodyWeight) != null && <> · {selection.bodyWeightKg ?? entry?.bodyWeight}kg{(selection.bodyWeightDelta ?? entry?.bodyWeightDelta) != null && ` (${(selection.bodyWeightDelta ?? entry?.bodyWeightDelta)! > 0 ? "+" : ""}${selection.bodyWeightDelta ?? entry?.bodyWeightDelta})`}</>}</small></span>
           </span>
           {selectionIndex < line.selections.length - 1 && getBetTypeMeta(line.betType).ordered && <span className={styles.comboSeparator} aria-hidden="true">&gt;</span>}
         </span>; })}</p></div>

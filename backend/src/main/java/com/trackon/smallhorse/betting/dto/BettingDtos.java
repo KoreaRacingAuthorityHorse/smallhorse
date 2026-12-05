@@ -24,9 +24,12 @@ public final class BettingDtos {
                          @NotEmpty List<@NotNull @Valid Selection> selections, @Positive long unitStake) {}
     public record Line(@NotBlank String lineId, @NotNull BetType betType,
                        @NotNull List<@NotNull @Valid Selection> selections, @Positive long unitStake,
-                       @Size(max = 100) String ticketId) {
+                       @Size(max = 100) String ticketId, List<PurchaseSelectionView> selectionDetails) {
         public Line(String lineId, BetType betType, List<Selection> selections, long unitStake) {
-            this(lineId, betType, selections, unitStake, null);
+            this(lineId, betType, selections, unitStake, null, List.of());
+        }
+        public Line(String lineId, BetType betType, List<Selection> selections, long unitStake, String ticketId) {
+            this(lineId, betType, selections, unitStake, ticketId, List.of());
         }
     }
     public record Selection(@Positive int horseNo, Integer position) {}
@@ -42,19 +45,19 @@ public final class BettingDtos {
     public record SlotReceipt(int slotOrder, long slotId, String mode, List<TicketReceipt> tickets) {}
     public record TicketReceipt(int ticketOrder, long ticketId, String betType, long unitStake, List<Selection> selections) {}
     public record PurchaseDetail(String id, long raceId, String raceDate, int raceNo, int meetCode, String meetName,
-                                 Instant confirmedAt, long totalStake, long combinationCount, List<Line> lines,
+                                 Instant confirmedAt, long totalStake, long combinationCount, long slotCount, List<Line> lines, List<PurchaseLineView> combinations,
                                  String raceStatus, String raceResultStatus, String betResultStatus,
                                  String settlementStatus, Long payoutAmount, long balance) {}
     public record PurchaseListItem(String id, long raceId, String raceDate, int raceNo, int meetCode, String meetName,
                                    Instant confirmedAt, String raceStatus, String raceResultStatus, String purchaseStatus,
                                    String betKind, String betTypes, String combinationSummary, long combinationCount,
-                                   long totalStake, String betResultStatus, String settlementStatus, Long payoutAmount,
+                                   long slotCount, long totalStake, String betResultStatus, String settlementStatus, Long payoutAmount,
                                    List<PurchaseLineView> combinations) {}
-    public record PurchaseLineView(String lineId, String ticketId, String betType, long unitStake, List<PurchaseSelectionView> selections) {}
-    public record PurchaseSelectionView(int horseNo, Integer position, String horseName, String jockeyName) {}
+    public record PurchaseLineView(String lineId, String ticketId, long slotId, int slotOrder, String mode, String betType, long unitStake, List<PurchaseSelectionView> selections) {}
+    public record PurchaseSelectionView(int horseNo, Integer position, String horseName, String jockeyName, Integer bodyWeightKg, Integer bodyWeightDelta) {}
     public record PurchasePage(List<PurchaseListItem> items, int page, int size, long totalElements, int totalPages,
                                String nextCursor) {}
-    public record PurchaseSummary(Long raceId, long purchaseCount, long ticketCount, long totalStake, long pendingStake,
+    public record PurchaseSummary(Long raceId, long purchaseCount, long slotCount, long ticketCount, long totalStake, long pendingStake,
                                   long pendingSettlementCount, Long hitPurchaseCount, Long completedPayoutAmount,
                                   long finalizedRaceCount) {}
 }
