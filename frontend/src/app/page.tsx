@@ -398,7 +398,7 @@ export default function HomePage() {
                 ))
               ) : (
                 <div className="no-race">{raceType === "upcoming"
-                  ? raceListState === "loading" ? "실제 예정 경주를 불러오는 중입니다." : raceListState === "error" ? "예정 경주를 불러오지 못했습니다. API 연결을 확인해 주세요." : "선택한 경마장에 예정 경주가 없습니다."
+                  ? raceListState === "loading" ? "실제 예정 경주를 불러오는 중입니다." : raceListState === "error" ? "예정 경주를 불러오지 못했습니다. 서버 연결을 확인해 주세요." : "선택한 경마장에 예정 경주가 없습니다."
                   : "선택한 조건에 해당하는 샘플 경주가 없습니다."}</div>
               )}
             </div>

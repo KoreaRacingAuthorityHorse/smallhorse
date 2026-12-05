@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { consumeAuthReturnTo } from "@/lib/google-login";
+import styles from "./page.module.css";
 
 export default function AuthCompletePage() {
   const router = useRouter();
@@ -15,5 +16,12 @@ export default function AuthCompletePage() {
     router.refresh();
   }, [router]);
 
-  return <main className="bet-main"><div className="bet-container"><p role="status">로그인 후 원래 화면으로 이동하고 있습니다.</p></div></main>;
+  return <main className={styles.page}>
+    <section className={styles.card} role="status" aria-live="polite" aria-busy="true">
+      <span className={styles.spinner} aria-hidden="true" />
+      <div className={styles.progress} role="progressbar" aria-label="Loading">
+        <span />
+      </div>
+    </section>
+  </main>;
 }

@@ -4,9 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import styles from "./RaceTicketsFloating.module.css";
 import FloatingPurchaseReceipt from "./FloatingPurchaseReceipt";
+import { groupTicketLines } from "@/lib/ticket-groups";
 import type { RaceEntry } from "@/types/racing";
 
-type PurchaseLine = { lineId: string; betType: string; selections: { horseNo: number; position: number | null; horseName?: string | null; jockeyName?: string | null }[]; unitStake: number };
+type PurchaseLine = { lineId: string; ticketId?: string | null; betType: string; selections: { horseNo: number; position: number | null; horseName?: string | null; jockeyName?: string | null }[]; unitStake: number };
 type Purchase = { id: string; raceId: number; totalStake: number; confirmedAt: string; combinations: PurchaseLine[]; combinationCount: number };
 type PurchasePage = { items: Purchase[]; page: number; totalPages: number; nextCursor?: string | null };
 type Summary = { raceId: number | null; purchaseCount: number; ticketCount: number };
@@ -28,12 +29,11 @@ function RaceTicketsFloatingInstance({ raceId, raceLabel, entries, userId, refre
   const [state, setState] = useState<"loading" | "ready" | "error">("ready");
   const [listState, setListState] = useState<"loading" | "ready" | "error">("ready");
   const [retry, setRetry] = useState(0);
-  const [openRevision, setOpenRevision] = useState(0);
-  const previousPurchaseCount = useRef<number | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
   const closeTimer = useRef<number | null>(null);
   const requestKey = `${userId ?? "anonymous"}:${raceId}`;
+  const summaryPurchaseCount = summary?.purchaseCount;
   const recentIds = new Set(recentPurchaseIds);
   const recentPurchases = purchases.filter((purchase) => recentIds.has(purchase.id));
   const previousPurchases = purchases.filter((purchase) => !recentIds.has(purchase.id));
@@ -49,8 +49,12 @@ function RaceTicketsFloatingInstance({ raceId, raceLabel, entries, userId, refre
       };
     }),
   }));
-  const recentReceipts = recentPurchases.map((purchase) => ({ purchase, lines: ticketLines(purchase) }));
-  const previousReceipts = previousPurchases.map((purchase) => ({ purchase, lines: ticketLines(purchase) }));
+  const toTicketReceipts = (rows: Purchase[]) => rows.flatMap((purchase) => groupTicketLines(ticketLines(purchase)).map((lines, index) => ({
+    purchase, lines, key: `${purchase.id}-${lines[0]?.ticketId ?? lines[0]?.lineId ?? index}`,
+  })));
+  const recentReceipts = toTicketReceipts(recentPurchases);
+  const previousReceipts = toTicketReceipts(previousPurchases);
+  const recentTicketCount = recentReceipts.length;
   const raceTitle = raceLabel.replace(/(\d+)경주$/, (_, number: string) => number.padStart(2, "0")).replace(/경주$/, "").trim();
   const activeKey = useRef(requestKey);
 
@@ -90,17 +94,8 @@ function RaceTicketsFloatingInstance({ raceId, raceLabel, entries, userId, refre
       if (!response.ok) throw new Error("내 마권 수를 불러오지 못했습니다.");
       const result = await response.json() as Summary;
       if (signal.aborted) return;
-      const countChanged = previousPurchaseCount.current !== null
-        && previousPurchaseCount.current !== result.purchaseCount;
-      previousPurchaseCount.current = result.purchaseCount;
       setSummary(result);
       setState("ready");
-      if (countChanged) {
-        setPurchases([]);
-        setNextCursor(null);
-        setHasMore(false);
-        setListState("ready");
-      }
     } catch {
       if (!signal.aborted) { setSummary(null); setState("error"); }
     }
@@ -168,11 +163,16 @@ function RaceTicketsFloatingInstance({ raceId, raceLabel, entries, userId, refre
     if (!openKey) return;
     const timer = window.setTimeout(() => {
       showPanel();
-      setPurchases([]);
       void fetchAll();
     }, 0);
     return () => window.clearTimeout(timer);
   }, [openKey, fetchAll, showPanel]);
+
+  useEffect(() => {
+    if (!open || summaryPurchaseCount === undefined) return;
+    const timer = window.setTimeout(() => { void fetchAll(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [open, summaryPurchaseCount, fetchAll]);
 
   useEffect(() => {
     if (!open) return;
@@ -194,23 +194,23 @@ function RaceTicketsFloatingInstance({ raceId, raceLabel, entries, userId, refre
 
   return <>
     <button ref={trigger} className={styles.trigger} type="button" aria-label={`내 마권 ${summary?.ticketCount ?? 0}장 보기`} aria-expanded={open && !closing} aria-controls="race-tickets-panel" onClick={() => {
-      if (!open || closing) setOpenRevision((value) => value + 1);
       showPanel();
+      void fetchAll();
     }}>
       <span className={styles.icon} aria-hidden="true">♧</span><span>내 마권</span><b>{state === "ready" ? summary?.ticketCount ?? 0 : "…"}</b>
     </button>
-    {open && openRevision > 0 && <div className={`${styles.backdrop} ${closing ? styles.backdropClosing : ""}`} onMouseDown={(event) => { if (event.target === event.currentTarget) closePanel(); }}>
+    {open && <div className={`${styles.backdrop} ${closing ? styles.backdropClosing : ""}`} onMouseDown={(event) => { if (event.target === event.currentTarget) closePanel(); }}>
       <section ref={panel} id="race-tickets-panel" className={`${styles.panel} ${closing ? styles.panelClosing : ""}`} role="dialog" aria-modal="true" aria-labelledby="race-tickets-title" tabIndex={-1}>
         <header className={styles.header}><div><p>UPCOMING RACE · #{raceId}</p><h2 id="race-tickets-title">{raceTitle} 구매내역</h2><p className={styles.headerSummary}>{summary ? `${summary.purchaseCount}회 구매 · 총 ${summary.ticketCount}장` : "구매 내역을 불러오는 중입니다."}</p></div><button type="button" className={styles.close} onClick={closePanel} aria-label="마권 패널 닫기">×</button></header>
         {state === "loading" && <p className={styles.message} role="status">마권 수를 불러오는 중입니다.</p>}
         {state === "error" && <div className={styles.message} role="alert"><p>현재 경주의 마권 수를 불러오지 못했습니다.</p><button type="button" onClick={() => setRetry((value) => value + 1)}>다시 시도</button></div>}
         {state === "ready" && summary && <>
           <div className={styles.list}>
-            {recentReceipts.length > 0 && <section className={styles.group} aria-labelledby="recent-tickets-title"><h3 id="recent-tickets-title">방금 구매한 마권 <span>({recentReceipts.length}건)</span></h3>
-            {recentReceipts.map(({ purchase, lines }) => <FloatingPurchaseReceipt key={purchase.id} confirmedAt={purchase.confirmedAt} totalStake={purchase.totalStake} href={`/betting/upcoming/${raceId}/result/${encodeURIComponent(purchase.id)}`} lines={lines} recent />)}
+            {recentReceipts.length > 0 && <section className={styles.group} aria-labelledby="recent-tickets-title"><h3 id="recent-tickets-title">방금 구매한 마권 <span>({recentTicketCount}장)</span></h3>
+            {recentReceipts.map(({ purchase, lines, key }) => <FloatingPurchaseReceipt key={key} confirmedAt={purchase.confirmedAt} totalStake={lines.reduce((sum, line) => sum + line.unitStake, 0)} href={`/betting/upcoming/${raceId}/result/${encodeURIComponent(purchase.id)}`} lines={lines} recent />)}
             </section>}
             {previousReceipts.length > 0 && <section className={styles.group} aria-labelledby="previous-tickets-title">{recentReceipts.length > 0 && <h3 id="previous-tickets-title">이전 구매 내역</h3>}
-            {previousReceipts.map(({ purchase, lines }) => <FloatingPurchaseReceipt key={purchase.id} confirmedAt={purchase.confirmedAt} totalStake={purchase.totalStake} href={`/betting/upcoming/${raceId}/result/${encodeURIComponent(purchase.id)}`} lines={lines} />)}
+            {previousReceipts.map(({ purchase, lines, key }) => <FloatingPurchaseReceipt key={key} confirmedAt={purchase.confirmedAt} totalStake={lines.reduce((sum, line) => sum + line.unitStake, 0)} href={`/betting/upcoming/${raceId}/result/${encodeURIComponent(purchase.id)}`} lines={lines} />)}
             </section>}
             {listState === "loading" && <p className={styles.message} role="status">내역을 불러오는 중입니다.</p>}
             {listState === "error" && <div className={styles.message} role="alert"><p>내역을 불러오지 못했습니다.</p><button type="button" onClick={() => void fetchAll()}>다시 시도</button></div>}

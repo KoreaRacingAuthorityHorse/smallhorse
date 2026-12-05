@@ -83,6 +83,7 @@ export interface BetSlipLine extends BetCombination {
 }
 
 export interface PurchaseLine extends BetSlipLine {
+  ticketId?: string;
   raceId: string;
   raceKind: "upcoming" | "pastBlind";
   slipItemId: string;

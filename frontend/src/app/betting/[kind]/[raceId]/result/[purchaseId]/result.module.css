@@ -46,11 +46,18 @@
 .receiptSectionHead > div > p { margin-bottom: 5px; color: #a38a5c; font-size: 9px; }
 .receiptSectionHead h2 { margin: 0; color: #342c27; font: 700 21px var(--serif); }
 .receiptSectionHead > span { color: #82786d; font-size: 12px; font-weight: 700; }
-.receiptLines { display: grid; gap: 10px; margin: 0; padding: 0 clamp(18px, 3vw, 30px) 22px; list-style: none; }
-.receiptLines > li { display: grid; grid-template-columns: minmax(0, 4fr) minmax(92px, 1fr); align-items: stretch; gap: 0; min-height: 78px; padding: 0 12px; border: 1px solid #e8e1d8; border-radius: 11px; background: #fdfbf7; }
-.receiptLines > li.combinationRow { grid-template-columns: 70px minmax(0, 4fr) minmax(92px, 1fr); padding-left: 0; overflow: hidden; }
+.receiptLines { display: grid; gap: 12px; margin: 0; padding: 0 clamp(18px, 3vw, 30px) 22px; list-style: none; }
+.ticketGroup { overflow: hidden; border: 1px solid #e8e1d8; border-radius: 11px; background: #fdfbf7; }
+.ticketGroupHead { display: flex; min-height: 42px; align-items: center; gap: 10px; padding: 0 14px; border-bottom: 1px solid #e8e1d8; background: #f7f3ec; }
+.ticketGroupHead strong { color: #702432; font-size: 13px; font-weight: 800; }
+.ticketGroupHead span { color: #82786d; font-size: 11px; }
+.ticketGroupHead b { margin-left: auto; color: #554b42; font-size: 12px; font-variant-numeric: tabular-nums; }
+.ticketGroupLines { display: grid; margin: 0; padding: 0 12px; list-style: none; }
+.ticketGroupLines > li { display: grid; grid-template-columns: minmax(0, 4fr) minmax(92px, 1fr); align-items: stretch; gap: 0; min-height: 78px; border-bottom: 1px solid #eee8df; }
+.ticketGroupLines > li:last-child { border-bottom: 0; }
+.ticketGroupLines > li.combinationRow { grid-template-columns: 54px minmax(0, 4fr) minmax(92px, 1fr); overflow: hidden; }
 .combinationNumber { display: grid; place-items: center; align-self: stretch; padding-inline: 10px; border-right: 1px solid #e8e1d8; background: #f7f3ec; color: transparent; font-size: 25px; font-weight: 800; font-variant-numeric: tabular-nums; -webkit-text-stroke: 1px #8a5860; }
-.combinationRow .lineDetails { padding-left: 72px; }
+.combinationRow .lineDetails { padding-left: 0; }
 .lineDetails { min-width: 0; }
 .lineDetails p { display: flex; flex-wrap: nowrap; align-items: stretch; gap: 0; height: 100%; margin: 0; }
 .lineDetails p > span { display: inline-flex; align-items: stretch; flex: 1 1 0; min-width: 0; max-width: 100%; }
@@ -75,8 +82,10 @@
   .receiptMeta > div:first-child { grid-column: 1 / -1; border-right: 0; }
   .receiptMeta > div:nth-child(2) { border-right: 0; }
   .receiptMeta .total { grid-column: 1 / -1; border-top: 1px solid #e9e1d6; }
-  .receiptLines > li { grid-template-columns: minmax(0, 1fr) auto; min-height: 74px; padding: 0 6px; }
-  .receiptLines > li.combinationRow { grid-template-columns: minmax(0, 1fr) auto; padding-left: 6px; }
+  .ticketGroupHead { padding-inline: 10px; }
+  .ticketGroupLines { padding-inline: 6px; }
+  .ticketGroupLines > li { grid-template-columns: minmax(0, 1fr) auto; min-height: 74px; }
+  .ticketGroupLines > li.combinationRow { grid-template-columns: minmax(0, 1fr) auto; }
   .combinationNumber { display: none; }
   .combinationRow .lineDetails { padding-left: 0; }
   .lineDetails p > span { flex: 1 1 0; }

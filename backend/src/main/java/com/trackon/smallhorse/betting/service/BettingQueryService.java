@@ -17,7 +17,6 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import com.trackon.smallhorse.user.User;
 import com.trackon.smallhorse.user.UserRepository;
-import com.trackon.smallhorse.betting.domain.BetPurchase;
 import com.trackon.smallhorse.betting.domain.BetType;
 import com.trackon.smallhorse.betting.domain.DateBasis;
 import com.trackon.smallhorse.betting.dto.BettingDtos.*;
@@ -53,7 +52,8 @@ public class BettingQueryService {
                        count(*) filter (where p.status <> 'SETTLED') as pending_settlement_count,
                        count(*) filter (where r.is_final) as finalized_race_count,
                        count(*) as purchase_count,
-                       coalesce(sum(jsonb_array_length(coalesce(p.payload->'lines', p.payload))), 0) as ticket_count
+                       coalesce(sum((select count(distinct coalesce(line_json->>'ticketId', line_json->>'lineId'))
+                                     from jsonb_array_elements(coalesce(p.payload->'lines', p.payload)) as ticket_lines(line_json))), 0) as ticket_count
                 from racing.bet_purchase p join racing.race r on r.race_id = p.race_id
                 join racing.racecourse c on c.meet_code=r.meet_code
                 where p.user_id=:user
@@ -146,6 +146,7 @@ public class BettingQueryService {
                        case when :includeCombinations then (
                            select coalesce(jsonb_agg(jsonb_build_object(
                                'lineId', combo.line_json->>'lineId',
+                                'ticketId', combo.line_json->>'ticketId',
                                'betType', combo.line_json->>'betType',
                                'unitStake', (combo.line_json->>'unitStake')::bigint,
                                'selections', (
@@ -235,8 +236,8 @@ public class BettingQueryService {
                 if (to != null) query.param("toDate", to.plusDays(1));
             } else {
                 java.time.ZoneId korea = java.time.ZoneId.of("Asia/Seoul");
-                if (from != null) query.param("fromDate", from.atStartOfDay(korea).toInstant());
-                if (to != null) query.param("toDate", to.plusDays(1).atStartOfDay(korea).toInstant());
+                if (from != null) query.param("fromDate", from.atStartOfDay(korea).toOffsetDateTime());
+                if (to != null) query.param("toDate", to.plusDays(1).atStartOfDay(korea).toOffsetDateTime());
             }
             if (meetCode != null) query.param("meetCode", meetCode);
             if (betType != null) query.param("betType", betType.name());

@@ -12,12 +12,19 @@ spring:
     password: ${DB_PASSWORD:}
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     open-in-view: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    schemas: racing
+    default-schema: racing
+    baseline-version: 0
+    baseline-on-migrate: ${FLYWAY_BASELINE_ON_MIGRATE:false}
+    create-schemas: false
   sql:
     init:
-      mode: always
-      schema-locations: classpath:db/migration/V1__purchase_and_points.sql
+      mode: never
   security:
     oauth2:
       client:

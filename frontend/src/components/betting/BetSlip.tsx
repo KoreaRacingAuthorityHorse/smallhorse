@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { calculateTotalStake, getBetTypeMeta, selectionKey } from "@/lib/betting";
+import { calculateTotalStake, getBetTypeMeta } from "@/lib/betting";
 import { currentRaceSlip, type SlipRace } from "@/lib/bet-slip";
 import type { BetSlipItem as SlipItem } from "@/types/racing";
 import BetSlipItem from "./BetSlipItem";
+import BetSlipPicks from "./BetSlipPicks";
 import SlipDialog from "./SlipDialog";
 
 export default function BetSlip({ race, items, onRemove, isInvalid, onPurchase }: {
@@ -56,7 +57,7 @@ export default function BetSlip({ race, items, onRemove, isInvalid, onPurchase }
       <div className="bet-slip-combination-body">
         <div className="bet-slip-combination-summary"><strong>{getBetTypeMeta(fullViewItem.betType).label} · {fullViewItem.mode === "individual" ? "개별" : "조합"}</strong><span>{fullViewItem.combinations.length.toLocaleString()}조합</span><b>{calculateTotalStake(fullViewItem.combinations).toLocaleString()}P</b></div>
         <ol className="bet-slip-lines" aria-label={`${getBetTypeMeta(fullViewItem.betType).label} ${fullViewItem.combinations.length}개 조합`}>
-          {fullViewItem.combinations.map((line) => <li key={line.lineId}><span>{selectionKey(line.selections, line.betType)}</span><strong>{line.unitStake.toLocaleString()}P</strong></li>)}
+          {fullViewItem.combinations.map((line) => <li key={line.lineId}><BetSlipPicks line={line} /><strong>{line.unitStake.toLocaleString()}P</strong></li>)}
         </ol>
       </div>
     </SlipDialog>}

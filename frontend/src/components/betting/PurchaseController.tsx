@@ -73,7 +73,21 @@ export default function PurchaseController({ race, entries, items, onRemove, onP
     try {
       sessionStorage.setItem(pendingRequestKey, JSON.stringify(submittedRequest));
       setRequest(submittedRequest);
-      const { purchase, balance } = await createServerPurchase(race.id, submittedRequest.items, submittedRequest.id);
+      let result: Awaited<ReturnType<typeof createServerPurchase>>;
+      try {
+        result = await createServerPurchase(race.id, submittedRequest.items, submittedRequest.id);
+      } catch (purchaseError) {
+        if (!(purchaseError instanceof PurchaseApiError) || purchaseError.code !== "DUPLICATE_TICKETS") throw purchaseError;
+        const proceed = window.confirm(`${purchaseError.message}\n\n같은 조합을 다시 구매할까요?`);
+        if (!proceed) {
+          sessionStorage.removeItem(pendingRequestKey);
+          setRequest((current) => current ? { ...current, submitted: false } : current);
+          setError(null);
+          return;
+        }
+        result = await createServerPurchase(race.id, submittedRequest.items, submittedRequest.id, true);
+      }
+      const { purchase, balance } = result;
       updatePointBalance(balance);
       sessionStorage.removeItem(pendingRequestKey);
       setRequest(null);
@@ -83,11 +97,13 @@ export default function PurchaseController({ race, entries, items, onRemove, onP
       onBalanceChanged?.();
     } catch (purchaseError) {
       // The purchase API uses these statuses for input and business-rule rejections.
-      if (purchaseError instanceof PurchaseApiError && [400, 404, 409].includes(purchaseError.status)) {
+      if (purchaseError instanceof PurchaseApiError && [400, 404, 409].includes(purchaseError.status) && purchaseError.code !== "DUPLICATE_TICKETS") {
         try { sessionStorage.removeItem(pendingRequestKey); } catch {}
         setRequest((current) => current ? { ...current, submitted: false } : current);
       }
-      setError(purchaseError instanceof Error ? purchaseError : new Error("구매를 처리하지 못했습니다."));
+      setError(purchaseError instanceof PurchaseApiError
+        ? purchaseError
+        : new Error("구매 완료 여부를 확인하지 못했어요. 다시 확인해도 중복 구매되지 않으니 아래 버튼을 눌러 주세요."));
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
@@ -95,7 +111,7 @@ export default function PurchaseController({ race, entries, items, onRemove, onP
   }
 
   return <>
-    {request?.submitted && !dialogOpen && <p className="bet-muted" role="status">구매 응답을 확인하지 못한 요청이 있습니다. 같은 요청으로 결과를 다시 확인해 주세요. <button className="bet-button" type="button" onClick={() => setDialogOpen(true)}>구매 결과 확인</button></p>}
+    {request?.submitted && !dialogOpen && <p className="bet-muted" role="status">구매가 완료됐는지 아직 확인되지 않았어요. 다시 확인해도 중복 구매되지 않습니다. <button className="bet-button" type="button" onClick={() => setDialogOpen(true)}>구매 상태 확인</button></p>}
     <BetSlip race={slipRace} items={current} onRemove={onRemove}
       onPurchase={() => {
         if (!requestReady) return;
@@ -105,7 +121,7 @@ export default function PurchaseController({ race, entries, items, onRemove, onP
         setDialogOpen(true);
       }}
       isInvalid={(item) => !user || !!validateSlipPurchase(race, entries, [item], user?.pointBalance ?? 0)} />
-    <SlipDialog open={dialogOpen && !!request} title={request?.submitted ? "구매 결과 확인" : "구매 확인"} onClose={dismissRequest} className="bet-purchase-dialog">
+    <SlipDialog open={dialogOpen && !!request} title={request?.submitted ? "구매 상태 확인" : "구매 확인"} onClose={dismissRequest} className="bet-purchase-dialog">
       {request && <>
         {loginRequired && <div className="bet-login-prompt" role="status"><p>로그인하면 계정 포인트로 구매할 수 있어요.</p><button className="bet-button bet-login-cta" type="button" onClick={() => beginGoogleLogin(`${window.location.pathname}${window.location.search}${window.location.hash}`)}><span aria-hidden="true">G</span> Google 계정으로 로그인</button></div>}
         <section className="bet-purchase-summary" aria-label="구매 요약">
@@ -134,7 +150,7 @@ export default function PurchaseController({ race, entries, items, onRemove, onP
         </div>
         {(error || validation) && <p role="alert" className="bet-purchase-error">{error?.message ?? validation}</p>}
         <div className="bet-slip-actions bet-purchase-actions"><button className="bet-horse-dialog-close" type="button" disabled={submitting} onClick={dismissRequest}>취소</button>
-          <button className="bet-button" type="button" disabled={submitting || loginRequired || !!validation} onClick={confirm}>{submitting ? "처리 중…" : loginRequired ? "로그인 필요" : request.submitted ? "구매 결과 확인" : `${points(totalStake)} 구매 확정`}</button></div>
+          <button className="bet-button" type="button" disabled={submitting || loginRequired || !!validation} onClick={confirm}>{submitting ? "확인 중…" : loginRequired ? "로그인 필요" : request.submitted ? "구매 상태 다시 확인" : `${points(totalStake)} 구매 확정`}</button></div>
       </>}
     </SlipDialog>
   </>;

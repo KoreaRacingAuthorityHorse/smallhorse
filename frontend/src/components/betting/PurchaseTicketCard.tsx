@@ -4,7 +4,7 @@ import styles from "./RaceTicketsFloating.module.css";
 import TicketHorseInfo from "./TicketHorseInfo";
 
 export type TicketSelection = { horseNo: number; position?: number | null; horseName?: string | null; jockeyName?: string | null };
-export type TicketLine = { lineId?: string; betType: string; selections?: TicketSelection[]; description?: string; unitStake?: number };
+export type TicketLine = { lineId?: string; ticketId?: string | null; betType: string; selections?: TicketSelection[]; description?: string; unitStake?: number };
 
 type Props = {
   ticketNumber: string;

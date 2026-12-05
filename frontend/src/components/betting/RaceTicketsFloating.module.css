@@ -46,14 +46,15 @@
 .ticketDescription { min-width: 0; color: #3a3028; font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
 .ticketExtra { grid-column: 1 / -1; margin: 0; color: #817565; font-size: 10px; }
 .betBadge { display: grid; width: 36px; height: 36px; place-items: center; justify-self: start; padding: 2px; border: 1px solid #ded2c0; border-radius: 5px; color: #702432; background: #f2e8dc; font-size: 10px; font-weight: 850; line-height: 1.1; text-align: center; overflow-wrap: anywhere; }
-.ticketPicks { display: grid; gap: 8px; min-width: 0; }
+.ticketPicks { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; min-width: 0; }
 .ticketPicksTrifecta { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
 .horseInfo { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.ticketPicks:not(.ticketPicksTrifecta) .horseInfo { flex: 1 1 0; gap: 6px; }
 .horseNumberWrap { position: relative; display: block; flex: 0 0 36px; width: 36px; height: 36px; }
 .horseNo { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 4px; color: #fff; background: #702432; font-size: 16px; font-weight: 900; }
 .horseIdentity { display: grid; gap: 2px; min-width: 0; }
-.horseName { color: #30251f; font-size: 18px; font-weight: 850; line-height: 1.2; overflow-wrap: anywhere; }
-.jockeyName { color: #817565; font-size: 12px; line-height: 1.25; }
+.horseName { overflow: hidden; color: #30251f; font-size: 16px; font-weight: 850; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+.jockeyName { overflow: hidden; color: #817565; font-size: 11px; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
 .horsePosition { position: absolute; top: -6px; left: -4px; display: grid; width: 15px; height: 15px; place-items: center; padding: 0; border: 1px solid #fffdf7; border-radius: 50%; color: #fff; background: #a77a35; box-shadow: 0 1px 3px #24121930; font-size: 9px; font-weight: 850; line-height: 1; }
 .ticketPicksTrifecta .horseInfo { flex: 1 1 135px; align-items: center; }
 .ticketLine > strong { justify-self: end; align-self: center; color: #433a30; font-size: 11px; text-align: right; white-space: nowrap; }

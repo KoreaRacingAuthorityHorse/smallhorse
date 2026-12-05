@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,6 +22,7 @@ import com.trackon.smallhorse.betting.domain.BetType;
 import com.trackon.smallhorse.betting.domain.DateBasis;
 import com.trackon.smallhorse.betting.service.BettingQueryService;
 import com.trackon.smallhorse.betting.service.BettingService;
+import com.trackon.smallhorse.betting.service.BettingService.DuplicateTicketException;
 
 @RestController
 @RequestMapping("/api/bet-purchases")
@@ -36,6 +38,12 @@ public class PurchaseController {
     @PostMapping
     public PurchaseResponse purchase(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody PurchaseRequest request) {
         return bettingService.purchase(userId(jwt), request);
+    }
+
+    @org.springframework.web.bind.annotation.ExceptionHandler(DuplicateTicketException.class)
+    public ResponseEntity<java.util.Map<String, Object>> duplicateTickets(DuplicateTicketException error) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(java.util.Map.of(
+                "code", "DUPLICATE_TICKETS", "message", error.getReason(), "duplicates", error.getDuplicates()));
     }
 
     @GetMapping("/summary")

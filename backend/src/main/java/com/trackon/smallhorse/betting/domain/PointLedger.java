@@ -1,6 +1,7 @@
 package com.trackon.smallhorse.betting.domain;
 
 import java.time.Instant;
+import java.util.UUID;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -19,6 +20,9 @@ public class PointLedger {
 
     @Column(name = "user_id", nullable = false)
     private long userId;
+
+    @Column(name = "purchase_id")
+    private UUID purchaseId;
 
     @Column(nullable = false)
     private long delta;
@@ -42,7 +46,13 @@ public class PointLedger {
 
     public PointLedger(long userId, long delta, long balanceAfter, String transactionType,
                        String referenceType, String referenceId) {
+        this(userId, null, delta, balanceAfter, transactionType, referenceType, referenceId);
+    }
+
+    public PointLedger(long userId, UUID purchaseId, long delta, long balanceAfter, String transactionType,
+                       String referenceType, String referenceId) {
         this.userId = userId;
+        this.purchaseId = purchaseId;
         this.delta = delta;
         this.balanceAfter = balanceAfter;
         this.transactionType = transactionType;
@@ -52,6 +62,7 @@ public class PointLedger {
 
     public Long getId() { return id; }
     public long getUserId() { return userId; }
+    public UUID getPurchaseId() { return purchaseId; }
     public long getDelta() { return delta; }
     public long getBalanceAfter() { return balanceAfter; }
     public String getTransactionType() { return transactionType; }

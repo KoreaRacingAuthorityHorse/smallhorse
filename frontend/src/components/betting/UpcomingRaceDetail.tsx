@@ -60,7 +60,7 @@ export default function UpcomingRaceDetail({ raceId }: { raceId: string }) {
     <section className="bet-panel" aria-live="polite" aria-busy={state.kind === "loading"}>
       {state.kind === "loading" ? <UpcomingRaceSkeleton />
         : state.kind === "empty" ? <><h1>출전마 정보가 없습니다.</h1><p>출전표가 등록된 뒤 다시 확인해 주세요.</p></>
-          : <><h1>{state.message}</h1><p>API 연결과 경주 ID를 확인한 뒤 다시 시도해 주세요.</p><div className="bet-slip-actions">
+          : <><h1>{state.message}</h1><p>서버 연결과 경주 ID를 확인한 뒤 다시 시도해 주세요.</p><div className="bet-slip-actions">
             <button className="bet-button" type="button" onClick={() => { setState({ kind: "loading" }); setAttempt((value) => value + 1); }}>다시 시도</button>
             <button className="bet-horse-dialog-close" type="button" onClick={() => router.push("/#races")}>경주 목록</button>
           </div></>}

@@ -1,28 +1,20 @@
 package com.trackon.smallhorse.betting.service;
 
 import java.time.Instant;
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
-import com.trackon.smallhorse.betting.domain.BetPurchase;
+import com.trackon.smallhorse.betting.domain.BetPurchaseMode;
 import com.trackon.smallhorse.betting.domain.BetType;
 import com.trackon.smallhorse.betting.domain.PointLedger;
-import com.trackon.smallhorse.betting.dto.BettingDtos.Line;
-import com.trackon.smallhorse.betting.dto.BettingDtos.PurchaseRequest;
-import com.trackon.smallhorse.betting.dto.BettingDtos.PurchaseResponse;
-import com.trackon.smallhorse.betting.dto.BettingDtos.RaceKind;
-import com.trackon.smallhorse.betting.dto.BettingDtos.Selection;
-import com.trackon.smallhorse.betting.repository.BetPurchaseRepository;
+import com.trackon.smallhorse.betting.dto.BettingDtos.*;
 import com.trackon.smallhorse.betting.repository.PointLedgerRepository;
 import com.trackon.smallhorse.race.EntryStatus;
 import com.trackon.smallhorse.user.User;
@@ -30,173 +22,196 @@ import com.trackon.smallhorse.user.UserRepository;
 
 @Service
 public class BettingService {
-    private static final int MAX_PURCHASE_LINES = 1_000;
+    private static final int MAX_SLOTS = 100;
+    private static final int MAX_TICKETS = 1_000;
+    private static final long MAX_TOTAL = 100_000;
     private final JdbcClient jdbc;
     private final UserRepository users;
-    private final BetPurchaseRepository purchases;
     private final PointLedgerRepository ledger;
     private final ObjectMapper json;
     private final boolean bettingEnabled;
 
-    public BettingService(JdbcClient jdbc, UserRepository users, BetPurchaseRepository purchases,
-                          PointLedgerRepository ledger, ObjectMapper json,
-                          @Value("${app.betting.enabled:false}") boolean bettingEnabled) {
+    public BettingService(JdbcClient jdbc, UserRepository users, PointLedgerRepository ledger,
+                          ObjectMapper json, @Value("${app.betting.enabled:false}") boolean bettingEnabled) {
         this.jdbc = jdbc;
         this.users = users;
-        this.purchases = purchases;
         this.ledger = ledger;
         this.json = json;
         this.bettingEnabled = bettingEnabled;
     }
 
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional
     public PurchaseResponse purchase(long userId, PurchaseRequest request) {
-        validateLines(request.lines());
-        String idempotencyKey;
+        UUID purchaseId;
         try {
-            UUID parsedId = UUID.fromString(request.requestId());
-            if (!parsedId.toString().equalsIgnoreCase(request.requestId())) throw new IllegalArgumentException();
-            idempotencyKey = parsedId.toString();
+            purchaseId = UUID.fromString(request.purchaseId());
+            if (!purchaseId.toString().equalsIgnoreCase(request.purchaseId())) throw new IllegalArgumentException();
         } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid purchase request ID.");
+            throw bad("purchaseId must be a UUID.");
         }
-
+        Validated validated = validate(request);
         User user = users.findById(userId).filter(User::isSignupCompleted)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
-        // Serialize retries before checking the idempotency row or touching the balance.
-        // READ COMMITTED lets the lookup see the purchase committed by the previous lock holder.
+
         jdbc.sql("select pg_advisory_xact_lock(hashtextextended(:key, 0))")
-                .param("key", userId + ":" + idempotencyKey)
-                .query(ignored -> {
-                    // pg_advisory_xact_lock returns void, so there is no value to map.
-                });
-        BetPurchase existing = purchases.findByUserIdAndIdempotencyKey(userId, idempotencyKey).orElse(null);
+                .param("key", userId + ":" + purchaseId).query((rs, row) -> rs.getObject(1)).optional();
+        Existing existing = jdbc.sql("select request_hash, race_id, total_stake, created_at, status from racing.bet_purchase where purchase_id=:id and user_id=:user")
+                .param("id", purchaseId).param("user", userId)
+                .query((rs, row) -> new Existing(rs.getString("request_hash"), rs.getLong("race_id"), rs.getLong("total_stake"),
+                        rs.getTimestamp("created_at").toInstant(), rs.getString("status"))).optional().orElse(null);
         if (existing != null) {
-            if (!existing.getRequestHash().equals(hash(request))) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "요청 ID가 다른 구매에 이미 사용되었습니다.");
+            if (!existing.hash().equals(validated.hash())) throw conflict("purchaseId already exists with different request content.");
+            long balance = balance(userId);
+            return response(purchaseId, request, validated, existing.createdAt(), balance, existing.status());
+        }
+        if (!bettingEnabled) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Betting is currently disabled.");
+        if (request.raceKind() != RaceKind.UPCOMING) throw bad("Only upcoming races can be purchased.");
+
+        RaceState race = jdbc.sql("select status, scheduled_start from racing.race where race_id=:id for share")
+                .param("id", request.raceId()).query((rs, row) -> new RaceState(rs.getString("status"),
+                        rs.getTimestamp("scheduled_start") == null ? null : rs.getTimestamp("scheduled_start").toInstant()))
+                .optional().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Race not found."));
+        if (!"SCHEDULED".equals(race.status()) || race.start() == null || !race.start().isAfter(Instant.now()))
+            throw conflict("This race is no longer open for betting.");
+
+        Map<Integer, EntryState> entries = loadEntries(request.raceId(), validated.horseNos());
+        if (entries.size() != validated.horseNos().size() || entries.values().stream().anyMatch(e -> !EntryStatus.isEligibleForBetting(e.status())))
+            throw conflict("A selected runner is unavailable for betting.");
+        jdbc.sql("select pg_advisory_xact_lock(hashtextextended(:key, 0))")
+                .param("key", "duplicate-check:" + userId + ":" + request.raceId())
+                .query((rs, row) -> 1).single();
+        List<DuplicateTicket> duplicates = findDuplicates(userId, request.raceId(), validated.tickets());
+        if (!duplicates.isEmpty() && !request.allowDuplicateTickets())
+            throw new DuplicateTicketException(duplicates);
+
+        long balance = jdbc.sql("update racing.users set point_balance=point_balance-:amount where id=:user and point_balance>=:amount returning point_balance")
+                .param("amount", validated.total()).param("user", userId).query(Long.class).optional()
+                .orElseThrow(() -> conflict("Insufficient points."));
+        Instant createdAt = jdbc.sql("insert into racing.bet_purchase(purchase_id,user_id,race_id,race_kind,total_stake,status,request_hash) values (:id,:user,:race,cast(:kind as racing.race_kind),:total,'PENDING',:hash) returning created_at")
+                .param("id", purchaseId).param("user", userId).param("race", request.raceId()).param("kind", request.raceKind().name())
+                .param("total", validated.total()).param("hash", validated.hash()).query(Instant.class).single();
+        for (Slot slot : validated.slots()) {
+            long slotId = jdbc.sql("insert into racing.bet_purchase_slot(purchase_id,slot_order,mode) values (:purchase,:order,:mode) returning slot_id")
+                    .param("purchase", purchaseId).param("order", slot.slotOrder()).param("mode", slot.mode().name()).query(Long.class).single();
+            for (Ticket ticket : slot.tickets()) {
+                long ticketId = jdbc.sql("insert into racing.bet_ticket(slot_id,purchase_id,race_id,ticket_order,bet_type,unit_stake) values (:slot,:purchase,:race,:order,:type,:stake) returning ticket_id")
+                        .param("slot", slotId).param("purchase", purchaseId).param("race", request.raceId()).param("order", ticket.ticketOrder())
+                        .param("type", ticket.betType().name()).param("stake", ticket.unitStake()).query(Long.class).single();
+                for (Selection selection : ticket.selections()) {
+                    EntryState entry = entries.get(selection.horseNo());
+                    jdbc.sql("insert into racing.bet_ticket_selection(ticket_id,race_id,chul_no,hr_no,jk_no,position) values (:ticket,:race,:horse,:hr,:jk,:position)")
+                            .param("ticket", ticketId).param("race", request.raceId()).param("horse", selection.horseNo())
+                            .param("hr", entry.hrNo(), java.sql.Types.VARCHAR)
+                            .param("jk", entry.jkNo(), java.sql.Types.VARCHAR)
+                            .param("position", selection.position(), java.sql.Types.SMALLINT).update();
+                }
             }
-            long currentBalance = jdbc.sql("select point_balance from racing.users where id=:user")
-                    .param("user", userId).query(Long.class).optional()
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
-            return response(existing, currentBalance);
         }
-        if (!bettingEnabled) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "베팅 접수가 비활성화되어 있습니다.");
-        }
-        if (request.raceKind() != RaceKind.UPCOMING) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "예정 경주 구매만 지원합니다.");
-        }
-        if (request.lines().isEmpty() || request.lines().size() > MAX_PURCHASE_LINES) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "구매 조합 수를 확인해 주세요.");
-        }
+        ledger.save(new PointLedger(userId, purchaseId, -validated.total(), balance, "BET_PURCHASE", "PURCHASE", purchaseId.toString()));
+        return response(purchaseId, request, validated, createdAt, balance, "PENDING");
+    }
+
+    private Validated validate(PurchaseRequest request) {
+        if (request.slots() == null || request.slots().isEmpty() || request.slots().size() > MAX_SLOTS) throw bad("Invalid slot count.");
         long total = 0;
-        java.util.Set<String> lineIds = new java.util.HashSet<>();
-        for (Line line : request.lines()) {
-            if (!lineIds.add(line.lineId())) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Line IDs must be unique within a purchase.");
+        int ticketCount = 0;
+        Set<Integer> horses = new HashSet<>();
+        List<Slot> slots = new ArrayList<>();
+        List<Ticket> tickets = new ArrayList<>();
+        for (int si = 0; si < request.slots().size(); si++) {
+            Slot slot = request.slots().get(si);
+            if (slot == null || slot.slotOrder() != si + 1 || slot.mode() == null || slot.tickets() == null || slot.tickets().isEmpty()) throw bad("Slots and tickets must use contiguous one-based order.");
+            List<Ticket> slotTickets = new ArrayList<>();
+            for (int ti = 0; ti < slot.tickets().size(); ti++) {
+                Ticket ticket = slot.tickets().get(ti);
+                if (ticket == null || ticket.ticketOrder() != ti + 1 || ticket.betType() == null || ticket.selections() == null) throw bad("Tickets must use contiguous one-based order.");
+                if (++ticketCount > MAX_TICKETS) throw bad("Too many tickets.");
+                validateSelections(ticket);
+                if (ticket.unitStake() < 100 || ticket.unitStake() % 100 != 0 || ticket.unitStake() > MAX_TOTAL - total) throw bad("Stake must be a 100-point multiple and purchase total cannot exceed 100,000 points.");
+                total += ticket.unitStake();
+                ticket.selections().forEach(s -> horses.add(s.horseNo()));
+                slotTickets.add(ticket); tickets.add(ticket);
             }
-            if (line.unitStake() < 100 || line.unitStake() % 100 != 0) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "조합당 금액은 100P 단위여야 합니다.");
-            }
-            if (line.unitStake() > 100_000 - total) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Purchase total exceeds the 100,000P limit.");
-            }
-            total += line.unitStake();
+            slots.add(new Slot(slot.slotOrder(), slot.mode(), slotTickets));
         }
-        if (total > 100_000) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "한 번에 최대 100,000P까지 구매할 수 있습니다.");
-        }
-
-        RaceState race = jdbc.sql("select status, scheduled_start, race_key from racing.race where race_id=:raceId for share")
-                .param("raceId", request.raceId())
-                .query((rs, row) -> new RaceState(rs.getString("status"),
-                        rs.getTimestamp("scheduled_start") == null ? null : rs.getTimestamp("scheduled_start").toInstant(),
-                        rs.getString("race_key")))
-                .optional().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "경주를 찾을 수 없습니다."));
-        if (!"SCHEDULED".equals(race.status()) || race.start() == null
-                || !race.start().isAfter(Instant.now())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "구매 가능한 예정 경주가 아닙니다.");
-        }
-        List<Integer> horses = request.lines().stream().flatMap(line -> line.selections().stream())
-                .map(Selection::horseNo).distinct().toList();
-        var entries = jdbc.sql("select chul_no, status_code from racing.race_entry where race_id=:raceId and chul_no in (:horses)")
-                .param("raceId", request.raceId()).param("horses", horses)
-                .query((rs, row) -> new EntryState(rs.getInt("chul_no"), rs.getString("status_code"))).list();
-        var eligible = entries.stream().filter(entry -> EntryStatus.isEligibleForBetting(entry.status()))
-                .map(EntryState::horseNo).collect(java.util.stream.Collectors.toSet());
-        if (eligible.size() != horses.size()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "선택한 출전마 중 구매할 수 없는 말이 있습니다.");
-        }
-        Long balance = jdbc.sql("update racing.users set point_balance=point_balance-:amount where id=:user and point_balance>=:amount returning point_balance")
-                .param("amount", total).param("user", userId).query(Long.class).optional()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "포인트가 부족합니다."));
-        BetPurchase purchase = purchases.save(new BetPurchase(userId, idempotencyKey, hash(request), request.raceId(),
-                race.raceKey(), "upcoming", "upcoming", total, request.lines()));
-        String purchaseId = purchase.getId().toString();
-        Instant createdAt = jdbc.sql("select created_at from racing.bet_purchase where purchase_id=:purchaseId")
-                .param("purchaseId", purchaseId).query(Instant.class).single();
-        ledger.save(new PointLedger(userId, -total, balance, "BET_PURCHASE", "PURCHASE", purchaseId));
-        return new PurchaseResponse(purchaseId, request.raceId(), total, createdAt, balance, request.lines(), "PENDING");
+        String hash = hash(request.purchaseId(), request.raceId(), request.raceKind(), slots);
+        return new Validated(slots, tickets, total, horses, hash);
     }
 
-    private record RaceState(String status, Instant start, String raceKey) {}
-    private record EntryState(int horseNo, String status) {}
-
-    private PurchaseResponse response(BetPurchase purchase, long currentBalance) {
-        return new PurchaseResponse(purchase.getId().toString(), purchase.getRaceId(), purchase.getTotalStake(),
-                purchase.getCreatedAt(), currentBalance, purchase.getPayload(), "PENDING");
+    private void validateSelections(Ticket ticket) {
+        int count = ticket.betType().selectionCount();
+        if (ticket.selections().size() != count || ticket.selections().stream().map(Selection::horseNo).distinct().count() != count) throw bad("Invalid selection count or duplicate runner.");
+        if (ticket.betType().requiresPositions()) {
+            if (ticket.selections().stream().anyMatch(s -> s.position() == null || s.position() < 1 || s.position() > count)
+                    || ticket.selections().stream().map(Selection::position).distinct().count() != count) throw bad("Invalid ordered bet positions.");
+        } else if (ticket.selections().stream().anyMatch(s -> s.position() != null)) throw bad("This bet type does not accept positions.");
     }
 
-    private void validateLines(List<Line> lines) {
-        for (Line line : lines) {
-            BetType betType = line.betType();
-            int expected = betType.selectionCount();
-            if (line.selections().size() != expected
-                    || line.selections().stream().map(Selection::horseNo).distinct().count() != expected) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "조합을 확인해 주세요.");
-            }
-            if (!betType.requiresPositions() && line.selections().stream().anyMatch(selection -> selection.position() != null)) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This bet type does not accept selection positions.");
-            }
-            if (betType.requiresPositions()
-                    && (line.selections().stream().anyMatch(selection -> selection.position() == null
-                    || selection.position() < 1 || selection.position() > expected)
-                    || line.selections().stream().map(Selection::position).distinct().count() != expected)) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "순위 조합을 확인해 주세요.");
+    private Map<Integer, EntryState> loadEntries(long raceId, Set<Integer> horses) {
+        if (horses.isEmpty()) throw bad("A purchase must contain selections.");
+        List<EntryState> rows = jdbc.sql("select chul_no,status_code,hr_no,jk_no from racing.race_entry where race_id=:race and chul_no in (:horses)")
+                .param("race", raceId).param("horses", horses)
+                .query((rs, row) -> new EntryState(rs.getInt("chul_no"), rs.getString("status_code"), rs.getString("hr_no"), rs.getString("jk_no"))).list();
+        Map<Integer, EntryState> out = new HashMap<>(); rows.forEach(e -> out.put(e.horseNo(), e)); return out;
+    }
+
+    private List<DuplicateTicket> findDuplicates(long userId, long raceId, List<Ticket> submitted) {
+        List<ExistingTicket> existing = jdbc.sql("select t.ticket_id,t.bet_type,t.unit_stake,s.chul_no,s.position from racing.bet_ticket t join racing.bet_ticket_selection s on s.ticket_id=t.ticket_id where t.purchase_id in (select purchase_id from racing.bet_purchase where user_id=:user and race_id=:race and status <> 'CANCELLED') order by t.ticket_id,s.chul_no")
+                .param("user", userId).param("race", raceId)
+                .query((rs, row) -> new ExistingTicket(rs.getLong("ticket_id"), rs.getString("bet_type"), rs.getLong("unit_stake"), rs.getInt("chul_no"), (Integer) rs.getObject("position"))).list();
+        Map<Long, ExistingKey> groups = new LinkedHashMap<>();
+        for (ExistingTicket row : existing) groups.computeIfAbsent(row.id(), ignored -> new ExistingKey(row.type(), row.stake(), new ArrayList<>())).selections().add(new Selection(row.horseNo(), row.position()));
+        List<DuplicateTicket> matches = new ArrayList<>();
+        for (Ticket ticket : submitted) for (var e : groups.entrySet()) {
+            ExistingKey key=e.getValue();
+            if (key.type().equals(ticket.betType().name()) && canonicalSelections(ticket.betType(), key.selections()).equals(canonicalSelections(ticket.betType(), ticket.selections()))) {
+                matches.add(new DuplicateTicket(e.getKey(), key.stake(), ticket.betType().name())); break;
             }
         }
+        return matches;
     }
 
-    private String writeJson(Object value) {
+    private List<Selection> canonicalSelections(BetType type, List<Selection> selections) {
+        var comparator = type.requiresPositions() ? Comparator.comparing(Selection::position).thenComparing(Selection::horseNo) : Comparator.comparing(Selection::horseNo);
+        return selections.stream().sorted(comparator).toList();
+    }
+    private long balance(long userId) { return jdbc.sql("select point_balance from racing.users where id=:user").param("user",userId).query(Long.class).single(); }
+    private PurchaseResponse response(UUID id, PurchaseRequest req, Validated v, Instant created, long balance, String status) {
+        List<SlotReceipt> receipts = new ArrayList<>();
+        for (Slot slot : v.slots()) {
+            long slotId = jdbc.sql("select slot_id from racing.bet_purchase_slot where purchase_id=:purchase and slot_order=:order")
+                    .param("purchase", id).param("order", slot.slotOrder()).query(Long.class).single();
+            List<TicketReceipt> tickets = new ArrayList<>();
+            for (Ticket ticket : slot.tickets()) {
+                long ticketId = jdbc.sql("select ticket_id from racing.bet_ticket where slot_id=:slot and ticket_order=:order")
+                        .param("slot", slotId).param("order", ticket.ticketOrder()).query(Long.class).single();
+                tickets.add(new TicketReceipt(ticket.ticketOrder(), ticketId, ticket.betType().name(), ticket.unitStake(), ticket.selections()));
+            }
+            receipts.add(new SlotReceipt(slot.slotOrder(), slotId, slot.mode().name(), tickets));
+        }
+        return new PurchaseResponse(id.toString(), req.raceId(), v.total(), created, balance, v.hash(), status, receipts, List.of());
+    }
+    private String hash(String id, long race, RaceKind kind, List<Slot> slots) {
         try {
-            return json.writeValueAsString(value);
-        } catch (JacksonException e) {
-            throw new IllegalStateException(e);
-        }
+            List<Slot> canonical = slots.stream().map(s -> new Slot(s.slotOrder(), s.mode(), s.tickets().stream().map(t -> new Ticket(t.ticketOrder(), t.betType(), canonicalSelections(t.betType(), t.selections()), t.unitStake())).toList())).toList();
+            byte[] bytes = json.writeValueAsBytes(new CanonicalRequest(id, race, kind, canonical));
+            return HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (JacksonException | java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
     }
+    private static ResponseStatusException bad(String message) { return new ResponseStatusException(HttpStatus.BAD_REQUEST, message); }
+    private static ResponseStatusException conflict(String message) { return new ResponseStatusException(HttpStatus.CONFLICT, message); }
 
-    private String hash(PurchaseRequest request) {
-        try {
-            // Hash the semantic purchase, not the JSON array ordering. Line order and
-            // the selection order of unordered pools do not change the purchased bets.
-            List<Line> canonicalLines = request.lines().stream()
-                    .map(line -> new Line(line.lineId(), line.betType(), canonicalSelections(line), line.unitStake()))
-                    .sorted(java.util.Comparator.comparing(Line::lineId))
-                    .toList();
-            PurchaseRequest canonicalRequest = new PurchaseRequest(
-                    request.requestId(), request.raceId(), request.raceKind(), canonicalLines);
-            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
-                    .digest(writeJson(canonicalRequest).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        } catch (java.security.NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+    public record DuplicateTicket(long existingTicketId, long existingStake, String betType) {}
+    public static class DuplicateTicketException extends ResponseStatusException {
+        private final List<DuplicateTicket> duplicates;
+        public DuplicateTicketException(List<DuplicateTicket> duplicates) { super(HttpStatus.CONFLICT, "The purchase contains tickets matching previous purchases."); this.duplicates=duplicates; }
+        public List<DuplicateTicket> getDuplicates() { return duplicates; }
     }
-
-    private List<Selection> canonicalSelections(Line line) {
-        java.util.Comparator<Selection> comparator = line.betType().requiresPositions()
-                ? java.util.Comparator.comparing(Selection::position).thenComparing(Selection::horseNo)
-                : java.util.Comparator.comparing(Selection::horseNo);
-        return line.selections().stream().sorted(comparator).toList();
-    }
-
+    private record RaceState(String status, Instant start) {}
+    private record EntryState(int horseNo, String status, String hrNo, String jkNo) {}
+    private record Existing(String hash,long raceId,long total,Instant createdAt,String status) {}
+    private record ExistingTicket(long id,String type,long stake,int horseNo,Integer position) {}
+    private record ExistingKey(String type,long stake,List<Selection> selections) {}
+    private record Validated(List<Slot> slots,List<Ticket> tickets,long total,Set<Integer> horseNos,String hash) {}
+    private record CanonicalRequest(String purchaseId,long raceId,RaceKind raceKind,List<Slot> slots) {}
 }

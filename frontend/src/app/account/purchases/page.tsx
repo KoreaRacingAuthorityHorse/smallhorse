@@ -7,6 +7,7 @@ import { useAuth } from "@/components/auth-context";
 import PurchaseTicketCard, { type TicketLine } from "@/components/betting/PurchaseTicketCard";
 import styles from "./page.module.css";
 import { getServerPurchaseSummary, getServerPurchases, type PurchaseQuery } from "@/lib/purchase-api";
+import { groupTicketLines } from "@/lib/ticket-groups";
 
 type Purchase = { id: string; raceId: number; raceDate: string; raceNo: number; meetCode: number; meetName: string; totalStake: number; confirmedAt: string; betTypes: string | null; combinationSummary: string | null; combinationCount: number; combinations?: TicketLine[]; raceStatus: string; raceResultStatus: string; betResultStatus: string; settlementStatus: string };
 type PurchasePage = { items: Purchase[]; page: number; size: number; totalElements: number; totalPages: number };
@@ -269,21 +270,32 @@ export default function PurchaseHistoryPage() {
               </button>
               {!isCollapsed && <div className={styles.groupItems}>{group.flatMap((purchase, purchaseIndex) => {
                 const lines = ticketLines(purchase);
-                const splitCombinations = purchase.combinationCount > 1 && lines.length > 1;
-                return lines.map((line, lineIndex) => <PurchaseTicketCard
-                  key={`${purchase.id}-${line.lineId ?? lineIndex}`}
-                  ticketNumber={`${String(purchaseIndex + 1).padStart(3, "0")}${splitCombinations ? `-${String(lineIndex + 1).padStart(2, "0")}` : ""}`}
-                  raceLabel={`${purchase.meetName} 제${purchase.raceNo}경주`}
-                  confirmedAt={purchase.confirmedAt}
-                  totalStake={splitCombinations ? line.unitStake ?? purchase.totalStake : purchase.totalStake}
-                  href={detailLink(purchase)}
-                  lines={splitCombinations ? [{ ...line, unitStake: undefined }] : [line]}
-                  combinationCount={splitCombinations ? 1 : purchase.combinationCount}
-                  combinationPurchase={purchase.combinationCount > 1}
-                  combinationIndex={splitCombinations ? lineIndex + 1 : undefined}
-                  purchaseCombinationCount={splitCombinations ? purchase.combinationCount : undefined}
-                  amountLabel={splitCombinations ? "조합 금액" : "총"}
-                >{statusMarkup(purchase)}</PurchaseTicketCard>);
+                const ticketGroups = groupTicketLines(lines);
+                let ticketIndex = 0;
+                return ticketGroups.flatMap((ticketLines, ticketGroupIndex) => {
+                  const hasMultipleLines = ticketLines.length > 1;
+                  const number = String(purchaseIndex + ticketGroupIndex + 1).padStart(3, "0");
+                  const cards = ticketLines.map((line, lineIndex) => {
+                    const suffix = hasMultipleLines ? `-${String(lineIndex + 1).padStart(2, "0")}` : "";
+                    const currentTicketNumber = `${number}${suffix}`;
+                    const currentTicketIndex = ticketIndex++;
+                    return <PurchaseTicketCard
+                      key={`${purchase.id}-${line.lineId ?? currentTicketIndex}`}
+                      ticketNumber={currentTicketNumber}
+                      raceLabel={`${purchase.meetName} 제${purchase.raceNo}경주`}
+                      confirmedAt={purchase.confirmedAt}
+                      totalStake={line.unitStake ?? purchase.totalStake}
+                      href={detailLink(purchase)}
+                      lines={[{ ...line, unitStake: undefined }]}
+                      combinationCount={hasMultipleLines ? 1 : purchase.combinationCount}
+                      combinationPurchase={hasMultipleLines}
+                      combinationIndex={hasMultipleLines ? lineIndex + 1 : undefined}
+                      purchaseCombinationCount={hasMultipleLines ? ticketLines.length : undefined}
+                      amountLabel={hasMultipleLines ? "조합 금액" : "총"}
+                    >{statusMarkup(purchase)}</PurchaseTicketCard>;
+                  });
+                  return cards;
+                });
               })}</div>}
             </section>;
           })}
