@@ -2,7 +2,10 @@ package com.trackon.smallhorse.race;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -10,8 +13,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -35,23 +39,31 @@ public class RaceService {
     private static final Set<String> POOLS =
             Set.of("WIN", "PLACE", "QUINELLA", "EXACTA", "QUINELLA_PLACE", "TRIO", "TRIFECTA");
 
-    private final JdbcClient jdbc;
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+    private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
 
-    public RaceService(JdbcClient jdbc) {
-        this.jdbc = jdbc;
+    /** 출전 두수에서 빼는 상태(취소·제외·무효). */
+    private static final List<String> NOT_RUNNING =
+            List.of("SCRATCHED", "EXCLUDED", "START_EXCLUDED", "RACE_CANCELLED", "RACE_VOID");
+
+    private final RaceRepository raceRepository;
+    private final RacecourseRepository racecourseRepository;
+    private final RaceEntryRepository entryRepository;
+    private final RaceCornerOrderRepository cornerOrderRepository;
+    private final RaceOddsRepository oddsRepository;
+
+    public RaceService(RaceRepository raceRepository, RacecourseRepository racecourseRepository,
+                       RaceEntryRepository entryRepository, RaceCornerOrderRepository cornerOrderRepository,
+                       RaceOddsRepository oddsRepository) {
+        this.raceRepository = raceRepository;
+        this.racecourseRepository = racecourseRepository;
+        this.entryRepository = entryRepository;
+        this.cornerOrderRepository = cornerOrderRepository;
+        this.oddsRepository = oddsRepository;
     }
 
     public RaceDates dates(int meetCode) {
-        List<String> dates = jdbc.sql("""
-                select to_char(race_date, 'YYYY-MM-DD')
-                from racing.race
-                where meet_code = :meet
-                group by race_date
-                order by race_date
-                """)
-                .param("meet", meetCode)
-                .query(String.class)
-                .list();
+        List<String> dates = raceRepository.findRaceDates(meetCode).stream().map(LocalDate::toString).toList();
         return new RaceDates(
                 dates.isEmpty() ? null : dates.get(0),
                 dates.isEmpty() ? null : dates.get(dates.size() - 1),
@@ -59,95 +71,64 @@ public class RaceService {
     }
 
     public List<RaceSummary> races(int meetCode, LocalDate date) {
-        return jdbc.sql("""
-                select r.race_id, r.race_no,
-                       to_char(r.scheduled_start at time zone 'Asia/Seoul', 'HH24:MI') as start_time,
-                       r.status, r.race_name, r.distance_m, r.grade_raw,
-                       (select count(*) from racing.race_entry e
-                         where e.race_id = r.race_id
-                           and e.status_code not in ('SCRATCHED', 'EXCLUDED', 'START_EXCLUDED', 'RACE_CANCELLED', 'RACE_VOID')
-                       ) as entry_count
-                from racing.race r
-                where r.meet_code = :meet and r.race_date = :date
-                order by r.race_no
-                """)
-                .param("meet", meetCode)
-                .param("date", date)
-                .query((rs, i) -> new RaceSummary(
-                        rs.getLong("race_id"), rs.getInt("race_no"), rs.getString("start_time"),
-                        rs.getString("status"), rs.getString("race_name"), rs.getInt("distance_m"),
-                        rs.getString("grade_raw"), rs.getInt("entry_count")))
-                .list();
+        List<Race> races = raceRepository.findByMeetCodeAndRaceDateOrderByRaceNo(meetCode, date);
+        if (races.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, Integer> entryCounts = new HashMap<>();
+        for (Object[] row : entryRepository.countByRaceIdExcludingStatuses(
+                races.stream().map(Race::getRaceId).toList(), NOT_RUNNING)) {
+            entryCounts.put((Long) row[0], ((Number) row[1]).intValue());
+        }
+        return races.stream()
+                .map(r -> new RaceSummary(
+                        r.getRaceId(), r.getRaceNo(), startTime(r), r.getStatus(), r.getRaceName(),
+                        r.getDistanceM(), r.getGradeRaw(), entryCounts.getOrDefault(r.getRaceId(), 0)))
+                .toList();
     }
 
     public RaceDetail detail(long raceId) {
-        record Head(int meetCode, String meetName, String date, int raceNo, String status, Conditions conditions) {
-        }
-
-        Head head = jdbc.sql("""
-                select r.meet_code, c.name as meet_name, to_char(r.race_date, 'YYYY-MM-DD') as race_date,
-                       r.race_no, r.status, r.race_name, r.distance_m, r.grade_raw,
-                       to_char(r.scheduled_start at time zone 'Asia/Seoul', 'HH24:MI') as start_time,
-                       r.age_cond, r.weight_rule, r.origin_cond, r.prize_1st,
-                       r.track_state, r.water_pct, r.weather
-                from racing.race r
-                join racing.racecourse c on c.meet_code = r.meet_code
-                where r.race_id = :id
-                """)
-                .param("id", raceId)
-                .query((rs, i) -> new Head(
-                        rs.getInt("meet_code"), rs.getString("meet_name"), rs.getString("race_date"),
-                        rs.getInt("race_no"), rs.getString("status"),
-                        new Conditions(
-                                rs.getString("race_name"), rs.getInt("distance_m"), rs.getString("grade_raw"),
-                                rs.getString("start_time"), blankToNull(rs.getString("age_cond")),
-                                blankToNull(rs.getString("weight_rule")), blankToNull(rs.getString("origin_cond")),
-                                rs.getObject("prize_1st", Long.class), blankToNull(rs.getString("track_state")),
-                                rs.getBigDecimal("water_pct"), blankToNull(rs.getString("weather")))))
-                .optional()
+        Race race = raceRepository.findById(raceId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "경주를 찾을 수 없습니다: " + raceId));
+        Racecourse course = racecourseRepository.findById(race.getMeetCode())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "경주를 찾을 수 없습니다: " + raceId));
+        Conditions conditions = new Conditions(
+                race.getRaceName(), race.getDistanceM(), race.getGradeRaw(), startTime(race),
+                blankToNull(race.getAgeCond()), blankToNull(race.getWeightRule()), blankToNull(race.getOriginCond()),
+                race.getPrize1st(), blankToNull(race.getTrackState()), race.getWaterPct(),
+                blankToNull(race.getWeather()));
 
         // 구간 통과 순위: 체크포인트 → (마번 → 순위)
         Map<String, Map<Integer, Integer>> passByCheckpoint = new LinkedHashMap<>();
         Map<String, Map<Integer, Integer>> parsed = new LinkedHashMap<>();
-        jdbc.sql("select checkpoint, order_raw from racing.race_corner_order where race_id = :id")
-                .param("id", raceId)
-                .query((rs, i) -> Map.entry(rs.getString("checkpoint"), rs.getString("order_raw")))
-                .list()
-                .forEach(e -> parsed.put(e.getKey(), CheckpointOrderParser.parse(e.getValue())));
+        cornerOrderRepository.findByRaceId(raceId)
+                .forEach(c -> parsed.put(c.getCheckpoint(), CheckpointOrderParser.parse(c.getOrderRaw())));
         orderedCheckpoints(parsed.keySet()).forEach(cp -> passByCheckpoint.put(cp, parsed.get(cp)));
 
-        List<Entry> entries = jdbc.sql("""
-                select e.chul_no, e.hr_no, e.horse_name, e.jockey_name, e.trainer_name, e.owner_name,
-                       e.sex, e.age, e.birth_country, e.rating, e.carried_kg, e.body_weight_kg,
-                       e.body_weight_delta, e.equipment, e.status_code, s.name_ko as status_name,
-                       e.finish_pos, e.finish_time, e.margin_raw, e.win_odds, e.place_odds
-                from racing.race_entry e
-                join racing.entry_status s on s.status_code = e.status_code
-                where e.race_id = :id
-                order by e.chul_no
-                """)
-                .param("id", raceId)
-                .query((rs, i) -> {
-                    int chulNo = rs.getInt("chul_no");
+        List<Entry> entries = entryRepository.findEntriesWithStatus(raceId).stream()
+                .map(row -> {
+                    RaceEntry e = (RaceEntry) row[0];
+                    String statusName = (String) row[1];
+                    int chulNo = e.getChulNo();
                     Map<String, Integer> pass = new LinkedHashMap<>();
                     passByCheckpoint.forEach((cp, ranks) -> pass.put(cp, ranks.get(chulNo)));
                     return new Entry(
-                            chulNo, rs.getString("hr_no"), rs.getString("horse_name"),
-                            blankToNull(rs.getString("jockey_name")), blankToNull(rs.getString("trainer_name")),
-                            blankToNull(rs.getString("owner_name")), blankToNull(rs.getString("sex")),
-                            rs.getObject("age", Integer.class), blankToNull(rs.getString("birth_country")),
-                            rs.getObject("rating", Integer.class), rs.getBigDecimal("carried_kg"),
-                            rs.getObject("body_weight_kg", Integer.class), rs.getObject("body_weight_delta", Integer.class),
-                            blankToNull(rs.getString("equipment")), rs.getString("status_code"),
-                            rs.getString("status_name"), rs.getObject("finish_pos", Integer.class),
-                            formatTime(rs.getBigDecimal("finish_time")), blankToNull(rs.getString("margin_raw")),
-                            rs.getBigDecimal("win_odds"), rs.getBigDecimal("place_odds"), pass);
+                            chulNo, e.getHrNo(), e.getHorseName(),
+                            blankToNull(e.getJockeyName()), blankToNull(e.getTrainerName()),
+                            blankToNull(e.getOwnerName()), blankToNull(e.getSex()),
+                            e.getAge(), blankToNull(e.getBirthCountry()),
+                            e.getRating(), e.getCarriedKg(),
+                            e.getBodyWeightKg(), e.getBodyWeightDelta(),
+                            blankToNull(e.getEquipment()), e.getStatusCode(),
+                            statusName, e.getFinishPos(),
+                            formatTime(e.getFinishTime()), blankToNull(e.getMarginRaw()),
+                            e.getWinOdds(), e.getPlaceOdds(), pass);
                 })
-                .list();
+                .toList();
 
-        return new RaceDetail(raceId, head.meetCode(), head.meetName(), head.date(), head.raceNo(), head.status(),
-                head.conditions(), entries, List.copyOf(passByCheckpoint.keySet()), oddsPools(raceId, entries));
+        return new RaceDetail(raceId, race.getMeetCode(), course.getName(), race.getRaceDate().toString(),
+                race.getRaceNo(), race.getStatus(), conditions, entries,
+                List.copyOf(passByCheckpoint.keySet()), oddsPools(raceId, entries));
     }
 
     /** 승식별 배당(낮은 순). 모든 조합 배당(race_odds)이 없는 옛 경주는 출전표의 단승·연승으로 대신한다. */
@@ -156,27 +137,26 @@ public class RaceService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "알 수 없는 승식입니다: " + pool);
         }
         int max = Math.min(Math.max(limit, 1), 200);
-        List<OddsRow> rows = jdbc.sql("""
-                select combination, odds from racing.race_odds
-                where race_id = :id and pool_code = :pool
-                order by odds, combination
-                limit :max
-                """)
-                .param("id", raceId)
-                .param("pool", pool)
-                .param("max", max)
-                .query((rs, i) -> new OddsRow(rs.getString("combination"), rs.getBigDecimal("odds")))
-                .list();
+        List<OddsRow> rows = oddsRepository
+                .findByRaceIdAndPoolCode(raceId, pool, PageRequest.of(0, max, Sort.by("odds", "combination")))
+                .stream()
+                .map(o -> new OddsRow(o.getCombination(), o.getOdds()))
+                .toList();
         if (!rows.isEmpty() || !(pool.equals("WIN") || pool.equals("PLACE"))) {
             return rows;
         }
-        String column = pool.equals("WIN") ? "win_odds" : "place_odds"; // 상수 두 개 중 하나라 SQL 주입 여지 없음
-        return jdbc.sql("select chul_no::text as combination, " + column + " as odds from racing.race_entry"
-                        + " where race_id = :id and " + column + " is not null order by " + column + ", chul_no limit :max")
-                .param("id", raceId)
-                .param("max", max)
-                .query((rs, i) -> new OddsRow(rs.getString("combination"), rs.getBigDecimal("odds")))
-                .list();
+        if (pool.equals("WIN")) {
+            return entryRepository
+                    .findByRaceIdAndWinOddsIsNotNull(raceId, PageRequest.of(0, max, Sort.by("winOdds", "chulNo")))
+                    .stream()
+                    .map(e -> new OddsRow(String.valueOf(e.getChulNo()), e.getWinOdds()))
+                    .toList();
+        }
+        return entryRepository
+                .findByRaceIdAndPlaceOddsIsNotNull(raceId, PageRequest.of(0, max, Sort.by("placeOdds", "chulNo")))
+                .stream()
+                .map(e -> new OddsRow(String.valueOf(e.getChulNo()), e.getPlaceOdds()))
+                .toList();
     }
 
     private List<String> oddsPools(long raceId, List<Entry> entries) {
@@ -187,18 +167,15 @@ public class RaceService {
         if (entries.stream().anyMatch(e -> e.placeOdds() != null)) {
             pools.add("PLACE");
         }
-        pools.addAll(jdbc.sql("""
-                select o.pool_code
-                from racing.race_odds o
-                join racing.bet_pool b on b.pool_code = o.pool_code
-                where o.race_id = :id
-                group by o.pool_code, b.sort_order
-                order by b.sort_order
-                """)
-                .param("id", raceId)
-                .query(String.class)
-                .list());
+        pools.addAll(oddsRepository.findPoolCodes(raceId));
         return List.copyOf(pools);
+    }
+
+    /** 예정 시각을 서울 시간 "HH:mm" 으로. 시각이 없으면 null. */
+    private static String startTime(Race race) {
+        return race.getScheduledStart() == null
+                ? null
+                : race.getScheduledStart().atZoneSameInstant(SEOUL).format(HH_MM);
     }
 
     private static List<String> orderedCheckpoints(Set<String> present) {
