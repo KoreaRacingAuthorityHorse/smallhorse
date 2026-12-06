@@ -3,16 +3,22 @@ package com.trackon.smallhorse.racedata.entity;
 import java.io.Serializable;
 import java.math.BigDecimal;
 
+import org.hibernate.annotations.Immutable;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
 
-import org.hibernate.annotations.Immutable;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 /** racing.race_entry(출전마 1두) 읽기 전용 매핑. 화면에 쓰는 컬럼만 둔다. */
 @Entity
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Immutable
 @Table(name = "race_entry", schema = "racing")
 @IdClass(RaceEntry.Pk.class)
@@ -85,91 +91,4 @@ public class RaceEntry {
 
     @Column(name = "place_odds", precision = 7, scale = 1)
     private BigDecimal placeOdds;
-
-    protected RaceEntry() {
-    }
-
-    public Long getRaceId() {
-        return raceId;
-    }
-
-    public Integer getChulNo() {
-        return chulNo;
-    }
-
-    public String getHrNo() {
-        return hrNo;
-    }
-
-    public String getHorseName() {
-        return horseName;
-    }
-
-    public String getJockeyName() {
-        return jockeyName;
-    }
-
-    public String getTrainerName() {
-        return trainerName;
-    }
-
-    public String getOwnerName() {
-        return ownerName;
-    }
-
-    public String getSex() {
-        return sex;
-    }
-
-    public Integer getAge() {
-        return age;
-    }
-
-    public String getBirthCountry() {
-        return birthCountry;
-    }
-
-    public Integer getRating() {
-        return rating;
-    }
-
-    public BigDecimal getCarriedKg() {
-        return carriedKg;
-    }
-
-    public Integer getBodyWeightKg() {
-        return bodyWeightKg;
-    }
-
-    public Integer getBodyWeightDelta() {
-        return bodyWeightDelta;
-    }
-
-    public String getEquipment() {
-        return equipment;
-    }
-
-    public String getStatusCode() {
-        return statusCode;
-    }
-
-    public Integer getFinishPos() {
-        return finishPos;
-    }
-
-    public BigDecimal getFinishTime() {
-        return finishTime;
-    }
-
-    public String getMarginRaw() {
-        return marginRaw;
-    }
-
-    public BigDecimal getWinOdds() {
-        return winOdds;
-    }
-
-    public BigDecimal getPlaceOdds() {
-        return placeOdds;
-    }
 }

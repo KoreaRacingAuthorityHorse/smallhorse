@@ -1,14 +1,20 @@
 package com.trackon.smallhorse.racedata.entity;
 
+import org.hibernate.annotations.Immutable;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-import org.hibernate.annotations.Immutable;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 /** racing.racecourse 읽기 전용 매핑. */
 @Entity
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Immutable
 @Table(name = "racecourse", schema = "racing")
 public class Racecourse {
@@ -19,15 +25,4 @@ public class Racecourse {
 
     @Column(name = "name", columnDefinition = "text")
     private String name;
-
-    protected Racecourse() {
-    }
-
-    public Integer getMeetCode() {
-        return meetCode;
-    }
-
-    public String getName() {
-        return name;
-    }
 }

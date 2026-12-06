@@ -2,16 +2,22 @@ package com.trackon.smallhorse.racedata.entity;
 
 import java.io.Serializable;
 
+import org.hibernate.annotations.Immutable;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
 
-import org.hibernate.annotations.Immutable;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 /** racing.race_corner_order(지점별 통과 순서 원문) 읽기 전용 매핑. */
 @Entity
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Immutable
 @Table(name = "race_corner_order", schema = "racing")
 @IdClass(RaceCornerOrder.Pk.class)
@@ -30,19 +36,4 @@ public class RaceCornerOrder {
 
     @Column(name = "order_raw", columnDefinition = "text")
     private String orderRaw;
-
-    protected RaceCornerOrder() {
-    }
-
-    public Long getRaceId() {
-        return raceId;
-    }
-
-    public String getCheckpoint() {
-        return checkpoint;
-    }
-
-    public String getOrderRaw() {
-        return orderRaw;
-    }
 }

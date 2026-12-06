@@ -4,18 +4,24 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 
+import org.hibernate.annotations.Immutable;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-import org.hibernate.annotations.Immutable;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 /**
  * racing.race 읽기 전용 매핑. 화면에 쓰는 컬럼만 둔다.
  * 연관관계 없이 meetCode 만 들고 있어, ddl-auto 가 racing 스키마에 제약조건 등을 만들지 않는다.
  */
 @Entity
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Immutable
 @Table(name = "race", schema = "racing")
 public class Race {
@@ -68,71 +74,4 @@ public class Race {
 
     @Column(name = "weather", columnDefinition = "text")
     private String weather;
-
-    protected Race() {
-    }
-
-    public Long getRaceId() {
-        return raceId;
-    }
-
-    public Integer getMeetCode() {
-        return meetCode;
-    }
-
-    public LocalDate getRaceDate() {
-        return raceDate;
-    }
-
-    public Integer getRaceNo() {
-        return raceNo;
-    }
-
-    public String getStatus() {
-        return status;
-    }
-
-    public String getRaceName() {
-        return raceName;
-    }
-
-    public Integer getDistanceM() {
-        return distanceM;
-    }
-
-    public String getGradeRaw() {
-        return gradeRaw;
-    }
-
-    public OffsetDateTime getScheduledStart() {
-        return scheduledStart;
-    }
-
-    public String getAgeCond() {
-        return ageCond;
-    }
-
-    public String getWeightRule() {
-        return weightRule;
-    }
-
-    public String getOriginCond() {
-        return originCond;
-    }
-
-    public Long getPrize1st() {
-        return prize1st;
-    }
-
-    public String getTrackState() {
-        return trackState;
-    }
-
-    public BigDecimal getWaterPct() {
-        return waterPct;
-    }
-
-    public String getWeather() {
-        return weather;
-    }
 }
