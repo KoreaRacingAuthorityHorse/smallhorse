@@ -58,6 +58,6 @@ public final class BettingDtos {
     public record PurchasePage(List<PurchaseListItem> items, int page, int size, long totalElements, int totalPages,
                                String nextCursor) {}
     public record PurchaseSummary(Long raceId, long purchaseCount, long slotCount, long ticketCount, long totalStake, long pendingStake,
-                                  long pendingSettlementCount, Long hitPurchaseCount, Long completedPayoutAmount,
+                                  long pendingTicketCount, Long hitPurchaseCount, Long completedPayoutAmount,
                                   long finalizedRaceCount) {}
 }

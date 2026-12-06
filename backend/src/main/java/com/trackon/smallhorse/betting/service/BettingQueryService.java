@@ -41,9 +41,10 @@ public class BettingQueryService {
         String where = filters.sql();
         if (raceId != null) where += " and p.race_id=:raceId";
         var query = jdbc.sql("""
-                select coalesce(sum(case when :raceId is null then p.total_stake else (select coalesce(sum(t.unit_stake),0) from racing.bet_ticket t where t.purchase_id=p.purchase_id) end), 0) as total_stake,
+                select coalesce(sum(""" + (raceId == null ? "p.total_stake" : "(select coalesce(sum(t.unit_stake),0) from racing.bet_ticket t where t.purchase_id=p.purchase_id)") + """
+                ), 0) as total_stake,
                        coalesce(sum(case when p.status <> 'SETTLED' then p.total_stake else 0 end), 0) as pending_stake,
-                       count(*) filter (where p.status <> 'SETTLED') as pending_settlement_count,
+                       coalesce(sum(case when p.status <> 'SETTLED' then (select count(*) from racing.bet_ticket t where t.purchase_id=p.purchase_id) else 0 end), 0) as pending_ticket_count,
                        count(*) filter (where r.is_final) as finalized_race_count,
                        count(*) as purchase_count,
                        coalesce(sum((select count(*) from racing.bet_ticket t where t.purchase_id=p.purchase_id)), 0) as ticket_count,
@@ -52,11 +53,11 @@ public class BettingQueryService {
                 join racing.racecourse c on c.meet_code=r.meet_code
                 where p.user_id=:user
                 """ + where)
-                .param("user", userId).param("raceId", raceId);
+                .param("user", userId);
         filters.bind(query);
         if (raceId != null) query.param("raceId", raceId);
         return query.query((rs, row) -> new PurchaseSummary(raceId, rs.getLong("purchase_count"), rs.getLong("slot_count"), rs.getLong("ticket_count"), rs.getLong("total_stake"), rs.getLong("pending_stake"),
-                rs.getLong("pending_settlement_count"), null, null,
+                rs.getLong("pending_ticket_count"), null, null,
                 rs.getLong("finalized_race_count"))).single();
     }
 
@@ -148,26 +149,30 @@ public class BettingQueryService {
         if (slotId != null) countQuery.param("slotId", slotId);
         long total = countQuery.query(Long.class).single();
         String cursorFilter = boundary == null ? "" : " and (p.created_at, p.purchase_id) < (cast(:cursorTime as timestamptz), cast(:cursorId as uuid))";
+        String slotTicketFilter = slotId == null ? "" : " and t.slot_id=:slotId";
+        String filteredStakeSql = slotId == null
+                ? "p.total_stake"
+                : "(select coalesce(sum(t.unit_stake),0) from racing.bet_ticket t where t.purchase_id=p.purchase_id and t.slot_id=:slotId)";
         var query = jdbc.sql("""
                 select p.purchase_id, p.race_id, p.total_stake, p.created_at as confirmed_at,
                        p.status as purchase_status, 'UPCOMING' as bet_kind, r.race_date, r.race_no, r.meet_code,
                        (select count(*) from racing.bet_purchase_slot s where s.purchase_id=p.purchase_id) as purchase_slot_count,
-                       case when :slotId is null then p.total_stake else (select coalesce(sum(t.unit_stake),0) from racing.bet_ticket t where t.purchase_id=p.purchase_id and t.slot_id=:slotId) end as filtered_stake,
+                       """ + filteredStakeSql + " as filtered_stake," + """
                        c.name as meet_name, r.status as race_status, r.is_final,
-                       (select count(*) from racing.bet_ticket t where t.purchase_id=p.purchase_id and (:slotId is null or t.slot_id=:slotId)) as line_count,
+                       (select count(*) from racing.bet_ticket t where t.purchase_id=p.purchase_id""" + slotTicketFilter + ") as line_count," + """
                        (select count(*) from racing.bet_purchase_slot s where s.purchase_id=p.purchase_id) as slot_count,
-                       (select string_agg(x.bet_type, ', ' order by x.bet_type) from (select distinct t.bet_type from racing.bet_ticket t where t.purchase_id=p.purchase_id and (:slotId is null or t.slot_id=:slotId)) x) as bet_types,
+                       (select string_agg(x.bet_type, ', ' order by x.bet_type) from (select distinct t.bet_type from racing.bet_ticket t where t.purchase_id=p.purchase_id""" + slotTicketFilter + ") x) as bet_types," + """
                        (select left(string_agg(x.description, ' · ' order by x.ticket_order), 180) from (
                            select t.ticket_order, t.bet_type || ': ' || string_agg(coalesce(s.position || '착 ', '') || s.chul_no || '번' || coalesce(' ' || nullif(e.horse_name, ''), '') || coalesce(' (' || nullif(e.jockey_name, '') || ')', ''), ', ' order by s.position nulls last,s.chul_no) || ' / ' || t.unit_stake || 'P' as description
                            from racing.bet_ticket t join racing.bet_ticket_selection s on s.ticket_id=t.ticket_id left join racing.race_entry e on e.race_id=s.race_id and e.chul_no=s.chul_no
-                           where t.purchase_id=p.purchase_id and (:slotId is null or t.slot_id=:slotId) group by t.ticket_id,t.ticket_order,t.bet_type,t.unit_stake order by t.ticket_order limit 3
+                           where t.purchase_id=p.purchase_id""" + slotTicketFilter + " group by t.ticket_id,t.ticket_order,t.bet_type,t.unit_stake order by t.ticket_order limit 3" + """
                        ) x) as combination_summary,
                        null::text as combination_details
                 """ + fromSql + cursorFilter + " order by " + order + " limit :limit offset :offset")
-                .param("user", userId).param("limit", size + 1).param("offset", (long) page * size).param("slotId", slotId);
+                .param("user", userId).param("limit", size + 1).param("offset", (long) page * size);
         if (boundary != null) query.param("cursorTime", boundary.createdAt()).param("cursorId", boundary.purchaseId());
-        if (raceId != null) { query.param("raceId", raceId); countQuery.param("raceId", raceId); }
-        if (slotId != null) { countQuery.param("slotId", slotId); }
+        if (raceId != null) query.param("raceId", raceId);
+        if (slotId != null) query.param("slotId", slotId);
         filters.bind(query);
         List<PurchaseListItem> rows = query
                 .query((rs, row) -> new PurchaseListItem(rs.getObject("purchase_id", java.util.UUID.class).toString(),

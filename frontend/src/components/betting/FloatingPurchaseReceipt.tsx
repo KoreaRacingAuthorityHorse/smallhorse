@@ -24,11 +24,18 @@ export default function FloatingPurchaseReceipt({
   const [expanded, setExpanded] = useState(false);
   const combination = lines.length > 1;
   const betTypes = [...new Set(lines.map((line) => betNames[line.betType] ?? line.betType))];
+  const firstLine = lines[0];
+  const slotOrder = firstLine?.slotOrder;
+  const modeLabel = firstLine?.mode === "COMBINATION" || firstLine?.mode === "combination"
+    ? "조합"
+    : firstLine?.mode === "INDIVIDUAL" || firstLine?.mode === "individual"
+      ? "개별"
+      : null;
   const selections = (line: TicketLine) => (line.selections ?? []).slice(0, 3);
 
   return <article className={`${styles.purchase} ${recent ? styles.recent : ""}`}>
     <div className={styles.purchaseHead}>
-      <div className={styles.race}><span className={styles.headBetNames}>{betTypes.join(" · ")}</span>{slotCount != null && <small>{slotCount}슬롯 · {lines.length}마권</small>}{recent && <b>방금 구매</b>}</div>
+      <div className={styles.race}><span className={styles.headBetNames}>{betTypes.join(" · ")}</span>{slotOrder != null ? <small>슬롯 {slotOrder}{modeLabel ? ` · ${modeLabel}` : ""} · {lines.length}마권</small> : slotCount != null && <small>{slotCount}슬롯 · {lines.length}마권</small>}{recent && <b>방금 구매</b>}</div>
       <time dateTime={confirmedAt}>{new Date(confirmedAt).toLocaleString("ko-KR", { dateStyle: "short", timeStyle: "short" })}</time>
     </div>
 

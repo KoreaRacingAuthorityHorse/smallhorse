@@ -8,7 +8,8 @@
 .notice a, .notice button { color: #713c46; font: inherit; font-weight: 800; }
 .notice button { padding: 0; border: 0; background: transparent; cursor: pointer; }
 .actions { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 14px; }
-.summarySection, .filterPanel { margin: 0 0 24px; }
+.summarySection { margin: 0 0 24px; }
+.filterPanel { margin: 0 0 24px; padding: 18px; border: 1px solid #dfd0bf; border-radius: 10px; background: transparent; }
 .summarySection > h2 { margin-bottom: 12px; }
 .summaryGrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
 .summaryGrid article { display: grid; align-content: space-between; gap: 9px; min-width: 0; padding: 14px 12px; border: 1px solid #e8ded4; border-radius: 6px; background: #fffdf9; }
@@ -17,15 +18,13 @@
 .subtle { margin: 10px 0 0; color: #81776d; font-size: 13px; }
 .inlineError { margin: 10px 0 0; color: #9c3030; font-size: 13px; }
 .dateRangeHint { margin: 10px 0 0; color: #81776d; font-size: 12px; }
-.sectionHeading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 13px; }
-.sectionHeading > div { display: flex; align-items: baseline; gap: 10px; }
-.sectionHeading span, .listToolbar > span { color: #81776d; font-size: 12px; }
-.tabs { display: flex; gap: 7px; margin: 0 0 14px; border-bottom: 1px solid #e8ded4; }
+.listToolbar > span { color: #81776d; font-size: 12px; }
+.tabs { display: flex; gap: 7px; margin: 0 0 14px; border-bottom: 1px solid #dfd0bf; }
 .tabs button { padding: 9px 13px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: #746b61; font: inherit; font-size: 13px; cursor: pointer; }
 .tabs .activeTab { border-bottom-color: #713c46; color: #713c46; font-weight: 800; }
 .filters { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
 .filters label { display: grid; gap: 5px; color: #746b61; font-size: 11px; font-weight: 700; }
-.filters input, .filters select { min-height: 36px; padding: 6px 9px; border: 1px solid #ded4ca; border-radius: 4px; background: #fffdf9; color: #302925; font: inherit; font-size: 12px; }
+.filters input, .filters select { min-height: 36px; padding: 6px 9px; border: 1px solid #d8c9b8; border-radius: 5px; background: #fffefa; color: #302925; font: inherit; font-size: 12px; }
 .resetButton { min-height: 36px; padding: 6px 11px; border: 1px solid #ded4ca; border-radius: 4px; background: #fff; color: #713c46; font: inherit; font-size: 12px; cursor: pointer; }
 .listToolbar { display: flex; justify-content: space-between; align-items: center; margin: 18px 0 12px; }
 .listToolbar > div { display: inline-flex; gap: 4px; padding: 3px; border: 1px solid #e8ded4; border-radius: 5px; background: #fffdf9; }
@@ -40,13 +39,7 @@
 .groupToggle > b { color: #713c46; font-size: 20px; }
 .groupItems { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 12px; }
 .card { min-width: 0; padding: 16px; border: 1px solid #eee7df; border-radius: 5px; background: white; }
-.cardHead { display: flex; justify-content: space-between; gap: 16px; padding-bottom: 11px; border-bottom: 1px solid #eee7df; }
-.cardHead div { display: grid; gap: 5px; }
-.cardHead strong { color: #713c46; font-size: 14px; }
-.cardHead time { color: #81776d; font-size: 12px; }
-.cardHead > b { color: #713c46; white-space: nowrap; }
 .combo { margin: 12px 0 4px; color: #655b52; font-size: 13px; overflow-wrap: anywhere; }
-.comboCount { margin: 0; color: #81776d; font-size: 11px; }
 .statuses { display: flex; flex-wrap: wrap; gap: 7px; margin: 12px 0; }
 .statuses span { display: inline-flex; gap: 5px; align-items: center; padding: 5px 8px; border: 1px solid #e8ded4; border-radius: 999px; background: #fff; font-size: 11px; }
 .statuses b { color: #81776d; }
@@ -75,6 +68,7 @@
 .detail:focus-visible, .notice a:focus-visible, .notice button:focus-visible, .filters input:focus-visible, .filters select:focus-visible, .tabs button:focus-visible, .listToolbar button:focus-visible, .groupToggle:focus-visible, .pagination button:focus-visible { outline: 3px solid #b58678; outline-offset: 2px; }
 @media (max-width: 760px) {
   .page { width: calc(100% - 30px); padding-top: 34px; }
+  .filterPanel { padding: 14px; }
   .groupItems { grid-template-columns: minmax(0, 1fr); }
   .summaryGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }

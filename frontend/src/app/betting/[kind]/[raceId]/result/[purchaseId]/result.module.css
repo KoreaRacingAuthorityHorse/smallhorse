@@ -57,12 +57,13 @@
 .ticketGroupHead strong { color: #702432; font-size: 13px; font-weight: 800; }
 .ticketGroupHead span { color: #82786d; font-size: 11px; }
 .ticketGroupHead b { margin-left: auto; color: #554b42; font-size: 12px; font-variant-numeric: tabular-nums; }
-.ticketGroupLines { display: grid; margin: 0; padding: 0 12px; list-style: none; }
+.ticketGroupLines { display: grid; margin: 0; padding: 0; list-style: none; }
 .ticketGroupLines > li { display: grid; grid-template-columns: minmax(0, 4fr) minmax(92px, 1fr); align-items: stretch; gap: 0; min-height: 78px; border-bottom: 1px solid #eee8df; }
+.ticketGroupLines > li:not(.combinationRow) { padding-inline: 12px; }
 .ticketGroupLines > li:last-child { border-bottom: 0; }
-.ticketGroupLines > li.combinationRow { grid-template-columns: 54px minmax(0, 4fr) minmax(92px, 1fr); overflow: hidden; }
+.ticketGroupLines > li.combinationRow { grid-template-columns: 72px minmax(0, 4fr) minmax(92px, 1fr); padding-right: 12px; overflow: hidden; }
 .combinationNumber { display: grid; place-items: center; align-self: stretch; padding-inline: 10px; border-right: 1px solid #e8e1d8; background: #f7f3ec; color: transparent; font-size: 25px; font-weight: 800; font-variant-numeric: tabular-nums; -webkit-text-stroke: 1px #8a5860; }
-.combinationRow .lineDetails { padding-left: 0; }
+.combinationRow .lineDetails { padding-left: 16px; }
 .lineDetails { min-width: 0; }
 .lineDetails p { display: flex; flex-wrap: nowrap; align-items: stretch; gap: 0; height: 100%; margin: 0; }
 .lineDetails p > span { display: inline-flex; align-items: stretch; flex: 1 1 0; min-width: 0; max-width: 100%; }

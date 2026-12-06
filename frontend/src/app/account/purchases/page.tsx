@@ -5,12 +5,13 @@ import Link from "next/link";
 import AppHeader from "@/components/AppHeader";
 import { useAuth } from "@/components/auth-context";
 import PurchaseTicketCard, { type TicketLine } from "@/components/betting/PurchaseTicketCard";
+import { groupTicketLines } from "@/lib/ticket-groups";
 import styles from "./page.module.css";
 import { getServerPurchaseSummary, getServerPurchases, type PurchaseQuery } from "@/lib/purchase-api";
 
 type Purchase = { id: string; raceId: number; raceDate: string; raceNo: number; meetCode: number; meetName: string; totalStake: number; confirmedAt: string; betTypes: string | null; combinationSummary: string | null; combinationCount: number; slotCount: number; combinations?: TicketLine[]; raceStatus: string; raceResultStatus: string; betResultStatus: string; settlementStatus: string };
 type PurchasePage = { items: Purchase[]; page: number; size: number; totalElements: number; totalPages: number };
-type PurchaseSummary = { purchaseCount: number; slotCount: number; ticketCount: number; totalStake: number; pendingStake: number; pendingSettlementCount: number; hitPurchaseCount: number | null; completedPayoutAmount: number | null };
+type PurchaseSummary = { purchaseCount: number; slotCount: number; ticketCount: number; totalStake: number; pendingStake: number; pendingTicketCount: number; hitPurchaseCount: number | null; completedPayoutAmount: number | null };
 type View = "cards" | "table";
 type ResultFilter = "ALL" | "PENDING";
 type RangePreset = "AROUND_TODAY" | "LAST_7_DAYS" | "THIS_MONTH" | "LAST_MONTH" | "ALL" | "CUSTOM";
@@ -76,6 +77,17 @@ function comboRows(purchase: Purchase): ComboDisplayLine[] {
   if (purchase.combinationCount > 1) rows.push({ horses: [], more: purchase.combinationCount - 1 });
   return rows;
 }
+function slotComboRows(slotLines: TicketLine[], purchase: Purchase): ComboDisplayLine[] {
+  const first = slotLines[0];
+  if (!first?.selections?.length) return comboRows(purchase);
+  const showHorseNames = first.betType === "WIN" || first.betType === "PLACE";
+  const rows: ComboDisplayLine[] = [{
+    horses: first.selections.map((s) => ({ horseNo: String(s.horseNo), horseName: s.horseName ?? "", jockeyName: s.jockeyName ?? "" })),
+    showHorseNames,
+  }];
+  if (slotLines.length > 1) rows.push({ horses: [], more: slotLines.length - 1 });
+  return rows;
+}
 function ticketLines(purchase: Purchase): TicketLine[] {
   if (purchase.combinations?.length) return purchase.combinations;
   const descriptions = (purchase.combinationSummary ?? "").split(/\s*\u00B7\s*/).filter(Boolean);
@@ -113,13 +125,13 @@ export default function PurchaseHistoryPage() {
   const [dateError, setDateError] = useState("");
 
   const query = useMemo<PurchaseQuery>(() => ({
-    page, size: 20, from: from || undefined, to: to || undefined, dateBasis, includeCombinations: view === "cards",
+    page, size: 20, from: from || undefined, to: to || undefined, dateBasis, includeCombinations: true,
     meetCode: meetCode ? Number(meetCode) : undefined,
     betType: betType || undefined,
     resultStatus,
     settlementStatus,
     sort,
-  }), [page, from, to, dateBasis, meetCode, betType, resultStatus, settlementStatus, sort, view]);
+  }), [page, from, to, dateBasis, meetCode, betType, resultStatus, settlementStatus, sort]);
   const summaryQuery = useMemo(() => ({ from: from || undefined, to: to || undefined, dateBasis, meetCode: meetCode ? Number(meetCode) : undefined, betType: betType || undefined, resultStatus, settlementStatus }), [from, to, dateBasis, meetCode, betType, resultStatus, settlementStatus]);
 
   useEffect(() => {
@@ -219,9 +231,8 @@ export default function PurchaseHistoryPage() {
         {summaryState === "ready" && summary && <div className={styles.summaryGrid}>
           <article><span>총 구매 금액</span><strong>{points(summary.totalStake)}</strong></article>
           <article><span>정산 대기 금액</span><strong>{points(summary.pendingStake)}</strong></article>
-          <article><span>정산 대기 마권</span><strong>{summary.pendingSettlementCount.toLocaleString("ko-KR")}건</strong></article>
+          <article><span>정산 대기 마권</span><strong>{summary.pendingTicketCount.toLocaleString("ko-KR")}개</strong></article>
           <article><span>구매 건수</span><strong>{summary.purchaseCount.toLocaleString("ko-KR")}건</strong></article>
-          <article><span>구매 슬롯 수</span><strong>{summary.slotCount.toLocaleString("ko-KR")}개</strong></article>
           <article><span>마권 수</span><strong>{summary.ticketCount.toLocaleString("ko-KR")}개</strong></article>
           <article><span>적중 마권</span><strong>{summary.hitPurchaseCount === null ? "-" : `${summary.hitPurchaseCount.toLocaleString("ko-KR")}건`}</strong></article>
           <article><span>정산 완료 지급 금액</span><strong>{summary.completedPayoutAmount === null ? "-" : points(summary.completedPayoutAmount)}</strong></article>
@@ -285,7 +296,7 @@ export default function PurchaseHistoryPage() {
                       raceLabel={`${purchase.meetName} 제${purchase.raceNo}경주`}
                       confirmedAt={purchase.confirmedAt}
                       totalStake={line.unitStake ?? purchase.totalStake}
-                      href={detailLink(purchase)}
+                      href={`${detailLink(purchase)}${line.slotId != null ? `?slotId=${line.slotId}` : ""}`}
                       lines={[{ ...line, unitStake: undefined }]}
                       combinationCount={1}
                       slotCount={purchase.slotCount}
@@ -302,7 +313,22 @@ export default function PurchaseHistoryPage() {
             </section>;
           })}
         </div> : <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>구매일시</th><th>경주</th><th>승식</th><th>구매 조합 요약</th><th>슬롯</th><th>마권 수</th><th>구매 금액</th><th>마권 결과</th><th>정산 상태</th><th>상세</th></tr></thead><tbody>
-          {purchases.map((purchase) => <tr key={purchase.id}><td><time dateTime={purchase.confirmedAt}>{new Date(purchase.confirmedAt).toLocaleString("ko-KR")}</time></td><td className={styles.tableRace} title={`${purchase.meetName} ${purchase.raceDate} ${"\uC81C"}${purchase.raceNo}${"\uACBD\uC8FC"}`}>{purchase.meetName} {purchase.raceDate} {"\uC81C"}{purchase.raceNo}{"\uACBD\uC8FC"}</td><td className={styles.tableBet}>{betLabel(purchase.betTypes)}</td><td className={styles.tableCombo}><div className={styles.tableComboList}>{comboRows(purchase).map((line, index) => <div className={styles.tableComboLine} key={index}>{line.horses.length ? line.horses.map((horse, horseIndex) => <span className={styles.tableComboHorse} key={`${horse.horseNo}-${horseIndex}`}><b>{horse.horseNo}</b>{line.horses.length > 1 && horseIndex < line.horses.length - 1 && <span className={styles.comboSeparator}>-</span>}{line.showHorseNames && <span>{horse.horseName}{horse.jockeyName && <> - {horse.jockeyName}</>}</span>}</span>) : line.more ? <span>{`\uC678 ${line.more}\uAC1C`}</span> : line.text}</div>)}</div></td><td>{purchase.slotCount.toLocaleString("ko-KR")}</td><td>{purchase.combinationCount.toLocaleString("ko-KR")}</td><td className={styles.tableAmount}>{points(purchase.totalStake)}</td><td>{statusLabel(purchase.betResultStatus, betResultStatusLabels, "\uD310\uC815 \uB300\uAE30")}</td><td>{statusLabel(purchase.settlementStatus, settlementStatusLabels, "\uC815\uC0B0 \uB300\uAE30")}</td><td><Link href={detailLink(purchase)}>{"\uBCF4\uAE30"}</Link></td></tr>)}
+          {purchases.flatMap((purchase) => {
+            const slotGroups = purchase.combinations?.length ? groupTicketLines(purchase.combinations) : [[] as TicketLine[]];
+            return slotGroups.map((slotLines, slotIndex) => {
+              const firstLine = slotLines[0];
+              const slotBetTypes = firstLine?.betType || purchase.betTypes;
+              const slotStake = slotLines.length ? slotLines.reduce((sum, line) => sum + (line.unitStake ?? 0), 0) : purchase.totalStake;
+              const slotTicketCount = slotLines.length || purchase.combinationCount;
+              const slotModeLabel = firstLine?.mode === "COMBINATION" || firstLine?.mode === "combination"
+                ? " (조합)"
+                : firstLine?.mode === "INDIVIDUAL" || firstLine?.mode === "individual"
+                  ? " (개별)"
+                  : "";
+              const slotLabel = firstLine?.slotOrder != null ? `슬롯 ${firstLine.slotOrder}${slotModeLabel}` : purchase.slotCount.toLocaleString("ko-KR");
+              return <tr key={`${purchase.id}-${firstLine?.slotId ?? slotIndex}`}><td><time dateTime={purchase.confirmedAt}>{new Date(purchase.confirmedAt).toLocaleString("ko-KR")}</time></td><td className={styles.tableRace} title={`${purchase.meetName} ${purchase.raceDate} ${"\uC81C"}${purchase.raceNo}${"\uACBD\uC8FC"}`}>{purchase.meetName} {purchase.raceDate} {"\uC81C"}{purchase.raceNo}{"\uACBD\uC8FC"}</td><td className={styles.tableBet}>{betLabel(slotBetTypes)}</td><td className={styles.tableCombo}><div className={styles.tableComboList}>{slotComboRows(slotLines, purchase).map((line, index) => <div className={styles.tableComboLine} key={index}>{line.horses.length ? line.horses.map((horse, horseIndex) => <span className={styles.tableComboHorse} key={`${horse.horseNo}-${horseIndex}`}><b>{horse.horseNo}</b>{line.horses.length > 1 && horseIndex < line.horses.length - 1 && <span className={styles.comboSeparator}>-</span>}{line.showHorseNames && <span>{horse.horseName}{horse.jockeyName && <> - {horse.jockeyName}</>}</span>}</span>) : line.more ? <span>{`\uC678 ${line.more}\uAC1C`}</span> : line.text}</div>)}</div></td><td>{slotLabel}</td><td>{slotTicketCount.toLocaleString("ko-KR")}</td><td className={styles.tableAmount}>{points(slotStake)}</td><td>{statusLabel(purchase.betResultStatus, betResultStatusLabels, "\uD310\uC815 \uB300\uAE30")}</td><td>{statusLabel(purchase.settlementStatus, settlementStatusLabels, "\uC815\uC0B0 \uB300\uAE30")}</td><td><Link href={`${detailLink(purchase)}${firstLine?.slotId != null ? `?slotId=${firstLine.slotId}` : ""}`}>{"\uBCF4\uAE30"}</Link></td></tr>;
+            });
+          })}
         </tbody></table></div>}
       </>}
 

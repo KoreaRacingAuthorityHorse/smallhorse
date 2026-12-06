@@ -52,7 +52,7 @@ function RaceTicketsFloatingInstance({ raceId, raceLabel, entries, userId, refre
     }),
   }));
   const toTicketReceipts = (rows: Purchase[]) => rows.flatMap((purchase) => groupTicketLines(ticketLines(purchase)).map((lines, index) => ({
-    purchase, lines, key: `${purchase.id}-${lines[0]?.ticketId ?? lines[0]?.lineId ?? index}`,
+    purchase, lines, key: `${purchase.id}-${lines[0]?.slotId ?? lines[0]?.ticketId ?? lines[0]?.lineId ?? index}`,
   })));
   const recentReceipts = toTicketReceipts(recentPurchases);
   const previousReceipts = toTicketReceipts(previousPurchases);
@@ -208,11 +208,11 @@ function RaceTicketsFloatingInstance({ raceId, raceLabel, entries, userId, refre
         {state === "error" && <div className={styles.message} role="alert"><p>현재 경주의 마권 수를 불러오지 못했습니다.</p><button type="button" onClick={() => setRetry((value) => value + 1)}>다시 시도</button></div>}
         {state === "ready" && summary && <>
           <div className={styles.list}>
-            {recentReceipts.length > 0 && <section className={styles.group} aria-labelledby="recent-tickets-title"><h3 id="recent-tickets-title">방금 구매한 마권 <span>({recentTicketCount}장)</span></h3>
-            {recentReceipts.map(({ purchase, lines, key }) => <FloatingPurchaseReceipt key={key} confirmedAt={purchase.confirmedAt} totalStake={lines.reduce((sum, line) => sum + line.unitStake, 0)} href={`/betting/upcoming/${raceId}/result/${encodeURIComponent(purchase.id)}`} lines={lines} slotCount={purchase.slotCount} recent />)}
+            {recentReceipts.length > 0 && <section className={styles.group} aria-labelledby="recent-tickets-title"><h3 id="recent-tickets-title">방금 구매한 마권 <span>({recentTicketCount}슬롯)</span></h3>
+            {recentReceipts.map(({ purchase, lines, key }) => <FloatingPurchaseReceipt key={key} confirmedAt={purchase.confirmedAt} totalStake={lines.reduce((sum, line) => sum + line.unitStake, 0)} href={`/betting/upcoming/${raceId}/result/${encodeURIComponent(purchase.id)}${lines[0]?.slotId != null ? `?slotId=${lines[0].slotId}` : ""}`} lines={lines} slotCount={purchase.slotCount} recent />)}
             </section>}
             {previousReceipts.length > 0 && <section className={styles.group} aria-labelledby="previous-tickets-title">{recentReceipts.length > 0 && <h3 id="previous-tickets-title">이전 구매 내역</h3>}
-            {previousReceipts.map(({ purchase, lines, key }) => <FloatingPurchaseReceipt key={key} confirmedAt={purchase.confirmedAt} totalStake={lines.reduce((sum, line) => sum + line.unitStake, 0)} href={`/betting/upcoming/${raceId}/result/${encodeURIComponent(purchase.id)}`} lines={lines} slotCount={purchase.slotCount} />)}
+            {previousReceipts.map(({ purchase, lines, key }) => <FloatingPurchaseReceipt key={key} confirmedAt={purchase.confirmedAt} totalStake={lines.reduce((sum, line) => sum + line.unitStake, 0)} href={`/betting/upcoming/${raceId}/result/${encodeURIComponent(purchase.id)}${lines[0]?.slotId != null ? `?slotId=${lines[0].slotId}` : ""}`} lines={lines} slotCount={purchase.slotCount} />)}
             </section>}
             {listState === "loading" && <p className={styles.message} role="status">내역을 불러오는 중입니다.</p>}
             {listState === "error" && <div className={styles.message} role="alert"><p>내역을 불러오지 못했습니다.</p><button type="button" onClick={() => void fetchAll()}>다시 시도</button></div>}
