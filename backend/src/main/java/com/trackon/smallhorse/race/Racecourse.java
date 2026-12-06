@@ -14,10 +14,10 @@ import jakarta.persistence.Table;
 public class Racecourse {
 
     @Id
-    @Column(name = "meet_code")
+    @Column(name = "meet_code", columnDefinition = "int2")
     private Integer meetCode;
 
-    @Column(name = "name")
+    @Column(name = "name", columnDefinition = "text")
     private String name;
 
     protected Racecourse() {

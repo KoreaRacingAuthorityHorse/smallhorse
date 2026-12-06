@@ -14,10 +14,10 @@ import jakarta.persistence.Table;
 public class EntryStatus {
 
     @Id
-    @Column(name = "status_code")
+    @Column(name = "status_code", columnDefinition = "text")
     private String statusCode;
 
-    @Column(name = "name_ko")
+    @Column(name = "name_ko", columnDefinition = "text")
     private String nameKo;
 
     protected EntryStatus() {

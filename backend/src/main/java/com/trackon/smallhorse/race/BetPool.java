@@ -14,10 +14,10 @@ import jakarta.persistence.Table;
 public class BetPool {
 
     @Id
-    @Column(name = "pool_code")
+    @Column(name = "pool_code", columnDefinition = "text")
     private String poolCode;
 
-    @Column(name = "sort_order")
+    @Column(name = "sort_order", columnDefinition = "int2")
     private Integer sortOrder;
 
     protected BetPool() {

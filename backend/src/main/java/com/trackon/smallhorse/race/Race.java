@@ -24,49 +24,49 @@ public class Race {
     @Column(name = "race_id")
     private Long raceId;
 
-    @Column(name = "meet_code")
+    @Column(name = "meet_code", columnDefinition = "int2")
     private Integer meetCode;
 
     @Column(name = "race_date")
     private LocalDate raceDate;
 
-    @Column(name = "race_no")
+    @Column(name = "race_no", columnDefinition = "int2")
     private Integer raceNo;
 
-    @Column(name = "status")
+    @Column(name = "status", columnDefinition = "text")
     private String status;
 
-    @Column(name = "race_name")
+    @Column(name = "race_name", columnDefinition = "text")
     private String raceName;
 
     @Column(name = "distance_m")
     private Integer distanceM;
 
-    @Column(name = "grade_raw")
+    @Column(name = "grade_raw", columnDefinition = "text")
     private String gradeRaw;
 
     @Column(name = "scheduled_start")
     private OffsetDateTime scheduledStart;
 
-    @Column(name = "age_cond")
+    @Column(name = "age_cond", columnDefinition = "text")
     private String ageCond;
 
-    @Column(name = "weight_rule")
+    @Column(name = "weight_rule", columnDefinition = "text")
     private String weightRule;
 
-    @Column(name = "origin_cond")
+    @Column(name = "origin_cond", columnDefinition = "text")
     private String originCond;
 
     @Column(name = "prize_1st")
     private Long prize1st;
 
-    @Column(name = "track_state")
+    @Column(name = "track_state", columnDefinition = "text")
     private String trackState;
 
-    @Column(name = "water_pct")
+    @Column(name = "water_pct", precision = 4, scale = 1)
     private BigDecimal waterPct;
 
-    @Column(name = "weather")
+    @Column(name = "weather", columnDefinition = "text")
     private String weather;
 
     protected Race() {

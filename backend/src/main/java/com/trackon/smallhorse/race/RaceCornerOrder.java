@@ -25,10 +25,10 @@ public class RaceCornerOrder {
     private Long raceId;
 
     @Id
-    @Column(name = "checkpoint")
+    @Column(name = "checkpoint", columnDefinition = "text")
     private String checkpoint;
 
-    @Column(name = "order_raw")
+    @Column(name = "order_raw", columnDefinition = "text")
     private String orderRaw;
 
     protected RaceCornerOrder() {

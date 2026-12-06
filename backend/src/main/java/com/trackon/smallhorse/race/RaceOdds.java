@@ -26,14 +26,14 @@ public class RaceOdds {
     private Long raceId;
 
     @Id
-    @Column(name = "pool_code")
+    @Column(name = "pool_code", columnDefinition = "text")
     private String poolCode;
 
     @Id
-    @Column(name = "combination")
+    @Column(name = "combination", columnDefinition = "text")
     private String combination;
 
-    @Column(name = "odds")
+    @Column(name = "odds", precision = 9, scale = 1)
     private BigDecimal odds;
 
     protected RaceOdds() {

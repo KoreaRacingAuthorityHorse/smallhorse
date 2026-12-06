@@ -26,64 +26,64 @@ public class RaceEntry {
     private Long raceId;
 
     @Id
-    @Column(name = "chul_no")
+    @Column(name = "chul_no", columnDefinition = "int2")
     private Integer chulNo;
 
-    @Column(name = "hr_no")
+    @Column(name = "hr_no", columnDefinition = "text")
     private String hrNo;
 
-    @Column(name = "horse_name")
+    @Column(name = "horse_name", columnDefinition = "text")
     private String horseName;
 
-    @Column(name = "jockey_name")
+    @Column(name = "jockey_name", columnDefinition = "text")
     private String jockeyName;
 
-    @Column(name = "trainer_name")
+    @Column(name = "trainer_name", columnDefinition = "text")
     private String trainerName;
 
-    @Column(name = "owner_name")
+    @Column(name = "owner_name", columnDefinition = "text")
     private String ownerName;
 
-    @Column(name = "sex")
+    @Column(name = "sex", columnDefinition = "text")
     private String sex;
 
-    @Column(name = "age")
+    @Column(name = "age", columnDefinition = "int2")
     private Integer age;
 
-    @Column(name = "birth_country")
+    @Column(name = "birth_country", columnDefinition = "text")
     private String birthCountry;
 
     @Column(name = "rating")
     private Integer rating;
 
-    @Column(name = "carried_kg")
+    @Column(name = "carried_kg", precision = 4, scale = 1)
     private BigDecimal carriedKg;
 
-    @Column(name = "body_weight_kg")
+    @Column(name = "body_weight_kg", columnDefinition = "int2")
     private Integer bodyWeightKg;
 
-    @Column(name = "body_weight_delta")
+    @Column(name = "body_weight_delta", columnDefinition = "int2")
     private Integer bodyWeightDelta;
 
-    @Column(name = "equipment")
+    @Column(name = "equipment", columnDefinition = "text")
     private String equipment;
 
-    @Column(name = "status_code")
+    @Column(name = "status_code", columnDefinition = "text")
     private String statusCode;
 
-    @Column(name = "finish_pos")
+    @Column(name = "finish_pos", columnDefinition = "int2")
     private Integer finishPos;
 
-    @Column(name = "finish_time")
+    @Column(name = "finish_time", precision = 6, scale = 1)
     private BigDecimal finishTime;
 
-    @Column(name = "margin_raw")
+    @Column(name = "margin_raw", columnDefinition = "text")
     private String marginRaw;
 
-    @Column(name = "win_odds")
+    @Column(name = "win_odds", precision = 7, scale = 1)
     private BigDecimal winOdds;
 
-    @Column(name = "place_odds")
+    @Column(name = "place_odds", precision = 7, scale = 1)
     private BigDecimal placeOdds;
 
     protected RaceEntry() {
