@@ -1,15 +1,15 @@
-package com.trackon.smallhorse.race;
+package com.trackon.smallhorse.racedata.entity;
 
 import java.io.Serializable;
 import java.math.BigDecimal;
-
-import org.hibernate.annotations.Immutable;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
+
+import org.hibernate.annotations.Immutable;
 
 /** racing.race_entry(출전마 1두) 읽기 전용 매핑. 화면에 쓰는 컬럼만 둔다. */
 @Entity

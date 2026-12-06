@@ -1,15 +1,15 @@
-package com.trackon.smallhorse.race;
+package com.trackon.smallhorse.racedata.entity;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 
-import org.hibernate.annotations.Immutable;
-
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+
+import org.hibernate.annotations.Immutable;
 
 /**
  * racing.race 읽기 전용 매핑. 화면에 쓰는 컬럼만 둔다.

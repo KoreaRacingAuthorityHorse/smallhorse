@@ -1,4 +1,4 @@
-package com.trackon.smallhorse.race;
+package com.trackon.smallhorse.racedata.repository;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -6,6 +6,8 @@ import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+
+import com.trackon.smallhorse.racedata.entity.Race;
 
 public interface RaceRepository extends JpaRepository<Race, Long> {
 

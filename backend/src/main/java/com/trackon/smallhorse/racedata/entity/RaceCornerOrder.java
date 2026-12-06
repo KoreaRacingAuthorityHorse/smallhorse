@@ -1,14 +1,14 @@
-package com.trackon.smallhorse.race;
+package com.trackon.smallhorse.racedata.entity;
 
 import java.io.Serializable;
-
-import org.hibernate.annotations.Immutable;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
+
+import org.hibernate.annotations.Immutable;
 
 /** racing.race_corner_order(지점별 통과 순서 원문) 읽기 전용 매핑. */
 @Entity

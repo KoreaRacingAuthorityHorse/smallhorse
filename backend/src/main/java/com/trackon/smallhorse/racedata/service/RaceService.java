@@ -1,4 +1,4 @@
-package com.trackon.smallhorse.race;
+package com.trackon.smallhorse.racedata.service;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -20,12 +20,21 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.trackon.smallhorse.race.RaceDtos.Conditions;
-import com.trackon.smallhorse.race.RaceDtos.Entry;
-import com.trackon.smallhorse.race.RaceDtos.OddsRow;
-import com.trackon.smallhorse.race.RaceDtos.RaceDates;
-import com.trackon.smallhorse.race.RaceDtos.RaceDetail;
-import com.trackon.smallhorse.race.RaceDtos.RaceSummary;
+import com.trackon.smallhorse.racedata.dto.RaceDtos.Conditions;
+import com.trackon.smallhorse.racedata.dto.RaceDtos.Entry;
+import com.trackon.smallhorse.racedata.dto.RaceDtos.OddsRow;
+import com.trackon.smallhorse.racedata.dto.RaceDtos.RaceDates;
+import com.trackon.smallhorse.racedata.dto.RaceDtos.RaceDetail;
+import com.trackon.smallhorse.racedata.dto.RaceDtos.RaceSummary;
+import com.trackon.smallhorse.racedata.entity.Race;
+import com.trackon.smallhorse.racedata.entity.RaceEntry;
+import com.trackon.smallhorse.racedata.entity.Racecourse;
+import com.trackon.smallhorse.racedata.repository.RaceCornerOrderRepository;
+import com.trackon.smallhorse.racedata.repository.RaceEntryRepository;
+import com.trackon.smallhorse.racedata.repository.RaceOddsRepository;
+import com.trackon.smallhorse.racedata.repository.RaceRepository;
+import com.trackon.smallhorse.racedata.repository.RacecourseRepository;
+import com.trackon.smallhorse.racedata.util.CheckpointOrderParser;
 
 /** racing 스키마(경주 데이터)를 읽기 전용으로 조회한다. 스키마 이름을 명시해 search_path 설정과 무관하게 동작한다. */
 @Service

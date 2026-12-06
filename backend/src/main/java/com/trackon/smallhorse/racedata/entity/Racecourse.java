@@ -1,11 +1,11 @@
-package com.trackon.smallhorse.race;
-
-import org.hibernate.annotations.Immutable;
+package com.trackon.smallhorse.racedata.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+
+import org.hibernate.annotations.Immutable;
 
 /** racing.racecourse 읽기 전용 매핑. */
 @Entity

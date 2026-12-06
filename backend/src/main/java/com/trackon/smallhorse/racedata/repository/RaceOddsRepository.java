@@ -1,4 +1,4 @@
-package com.trackon.smallhorse.race;
+package com.trackon.smallhorse.racedata.repository;
 
 import java.util.List;
 
@@ -6,6 +6,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+
+import com.trackon.smallhorse.racedata.entity.BetPool;
+import com.trackon.smallhorse.racedata.entity.RaceOdds;
 
 public interface RaceOddsRepository extends JpaRepository<RaceOdds, RaceOdds.Pk> {
 

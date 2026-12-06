@@ -1,4 +1,4 @@
-package com.trackon.smallhorse.race;
+package com.trackon.smallhorse.racedata.dto;
 
 import java.math.BigDecimal;
 import java.util.List;

@@ -1,4 +1,4 @@
-package com.trackon.smallhorse.race;
+package com.trackon.smallhorse.racedata.controller;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -10,10 +10,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.trackon.smallhorse.race.RaceDtos.OddsRow;
-import com.trackon.smallhorse.race.RaceDtos.RaceDates;
-import com.trackon.smallhorse.race.RaceDtos.RaceDetail;
-import com.trackon.smallhorse.race.RaceDtos.RaceSummary;
+import com.trackon.smallhorse.racedata.dto.RaceDtos.OddsRow;
+import com.trackon.smallhorse.racedata.dto.RaceDtos.RaceDates;
+import com.trackon.smallhorse.racedata.dto.RaceDtos.RaceDetail;
+import com.trackon.smallhorse.racedata.dto.RaceDtos.RaceSummary;
+import com.trackon.smallhorse.racedata.service.RaceService;
 
 /** 경주데이터 화면용 조회 API. meet 은 경마장 코드(1 서울, 2 제주, 3 부산경남, 4 영천). */
 @RestController
