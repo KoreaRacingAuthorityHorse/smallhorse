@@ -7,8 +7,10 @@ export const ACCESS_COOKIE = "access_token";
 // 헤더 등 화면에 넘겨도 되는 최소 정보만 담는다 (이메일 등은 제외)
 export interface CurrentUser {
   id: number;
+  name: string | null;
   nickname: string | null;
   profileImageUrl: string | null;
+  pointBalance: number;
 }
 
 /**
@@ -26,8 +28,8 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
       cache: "no-store",
     });
     if (!res.ok) return null;
-    const me = (await res.json()) as { id: number; nickname?: string | null; profileImageUrl?: string | null };
-    return { id: me.id, nickname: me.nickname ?? null, profileImageUrl: me.profileImageUrl ?? null };
+    const me = (await res.json()) as { id: number; name?: string | null; nickname?: string | null; profileImageUrl?: string | null; pointBalance?: number };
+    return { id: me.id, name: me.name ?? null, nickname: me.nickname ?? null, profileImageUrl: me.profileImageUrl ?? null, pointBalance: me.pointBalance ?? 0 };
   } catch {
     // 백엔드에 닿지 않으면 로그인 상태를 확인할 수 없으므로 비로그인으로 취급한다
     return null;

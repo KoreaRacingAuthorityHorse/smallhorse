@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { calculateTotalStake, getBetTypeMeta, selectionKey } from "@/lib/betting";
+import { calculateTotalStake, getBetTypeMeta } from "@/lib/betting";
 import type { BetSlipItem as SlipItem } from "@/types/racing";
+import BetSlipPicks from "./BetSlipPicks";
 
 export default function BetSlipItem({ item, invalid, onRemove, onExpandView }: { item: SlipItem; invalid?: boolean; onRemove: () => void; onExpandView: (trigger: HTMLButtonElement) => void }) {
   const [expanded, setExpanded] = useState(false);
@@ -11,7 +12,7 @@ export default function BetSlipItem({ item, invalid, onRemove, onExpandView }: {
   const modeLabel = item.mode === "individual" ? "개별" : "조합";
   const combinations = <ol className="bet-slip-lines" aria-label={`${label} ${item.combinations.length}개 조합`}>
     {item.combinations.map((line) => <li key={line.lineId}>
-      <span>{selectionKey(line.selections, line.betType)}</span><strong>{line.unitStake.toLocaleString()}P</strong>
+      <BetSlipPicks line={line} /><strong>{line.unitStake.toLocaleString()}P</strong>
     </li>)}
   </ol>;
   return <li className="bet-slip-item">
@@ -20,7 +21,7 @@ export default function BetSlipItem({ item, invalid, onRemove, onExpandView }: {
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6h12M8 6V4h4v2m3 0-.7 10H5.7L5 6m3 3v4m4-4v4" /></svg>
       </button></div>
     {item.mode === "individual" ? <div className="bet-slip-individual-lines">
-      {item.combinations.map((line) => <div key={line.lineId}><span>마번 {selectionKey(line.selections, line.betType)}</span><strong>{line.unitStake.toLocaleString()}P</strong></div>)}
+      {item.combinations.map((line) => <div key={line.lineId}><div className="bet-slip-individual-pick"><span className="bet-slip-line-label">마번</span><BetSlipPicks line={line} /></div><strong>{line.unitStake.toLocaleString()}P</strong></div>)}
     </div> : <>
       <div className="bet-slip-item-detail-actions">
         <button type="button" className="bet-slip-expand" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>

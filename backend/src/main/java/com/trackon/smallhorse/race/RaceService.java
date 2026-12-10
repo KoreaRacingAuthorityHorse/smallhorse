@@ -22,6 +22,7 @@ import com.trackon.smallhorse.race.RaceDtos.OddsRow;
 import com.trackon.smallhorse.race.RaceDtos.RaceDates;
 import com.trackon.smallhorse.race.RaceDtos.RaceDetail;
 import com.trackon.smallhorse.race.RaceDtos.RaceSummary;
+import com.trackon.smallhorse.betting.domain.BetType;
 
 /** racing 스키마(경주 데이터)를 읽기 전용으로 조회한다. 스키마 이름을 명시해 search_path 설정과 무관하게 동작한다. */
 @Service
@@ -32,8 +33,9 @@ public class RaceService {
     private static final List<String> CHECKPOINT_ORDER =
             List.of("S1F", "G8F", "G6F", "1C", "2C", "G4F", "3C", "G3F", "4C", "G2F", "G1F");
 
-    private static final Set<String> POOLS =
-            Set.of("WIN", "PLACE", "QUINELLA", "EXACTA", "QUINELLA_PLACE", "TRIO", "TRIFECTA");
+    private static final Set<String> POOLS = java.util.Arrays.stream(BetType.values())
+            .map(BetType::name)
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
 
     private final JdbcClient jdbc;
 

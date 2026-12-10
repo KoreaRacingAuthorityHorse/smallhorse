@@ -50,11 +50,16 @@ export interface RaceEntry {
   bodyWeightDelta?: number | null;
   sex?: string | null;
   age?: number | null;
+  birthCountry?: string | null;
 }
 
 export interface Selection {
   horseNo: number;
   position?: number;
+  horseName?: string | null;
+  jockeyName?: string | null;
+  bodyWeightKg?: number | null;
+  bodyWeightDelta?: number | null;
 }
 
 export interface BetCombination {
@@ -82,6 +87,9 @@ export interface BetSlipLine extends BetCombination {
 }
 
 export interface PurchaseLine extends BetSlipLine {
+  ticketId?: string;
+  slotId?: number;
+  slotOrder?: number;
   raceId: string;
   raceKind: "upcoming" | "pastBlind";
   slipItemId: string;

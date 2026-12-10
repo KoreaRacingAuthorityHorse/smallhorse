@@ -1,6 +1,6 @@
 ﻿import type { BetCombination, BetPurchase, Race, RaceEntry, PurchaseMode } from "../types/racing";
 import type { BetSlipItem, PurchaseLine } from "../types/racing";
-import { BET_TYPES, calculateTotalStake, getBetTypeMeta, selectionKey, validatePurchase } from "./betting";
+import { BET_TYPES, calculateTotalStake, getBetTypeMeta, MAX_PURCHASE_COMBINATIONS, selectionKey, validatePurchase } from "./betting";
 import { DEFAULT_BALANCE, WALLET_EVENT, WALLET_KEY, readWallet, writeWallet, resetWallet, setWalletTask, type WalletRecord, type WalletState, type WalletStorage } from "./demo-wallet";
 
 export const DEMO_STORAGE_KEY = WALLET_KEY;
@@ -145,6 +145,9 @@ export type PurchaseRace = Pick<Race, "id" | "status" | "trackCode" | "raceNo"> 
 
 export function validateSlipPurchase(race: PurchaseRace, entries: readonly RaceEntry[], items: readonly BetSlipItem[], balance: number): string | null {
   if (!items.length) return "슬립에 항목을 하나 이상 추가해 주세요.";
+  if (items.reduce((count, item) => count + item.combinations.length, 0) > MAX_PURCHASE_COMBINATIONS) {
+    return `한 경주에서 최대 ${MAX_PURCHASE_COMBINATIONS.toLocaleString()}개 조합까지 구매할 수 있습니다.`;
+  }
   const itemIds = new Set<string>();
   const lineIds = new Set<string>();
   const approvals = new Set<string>();
@@ -167,7 +170,7 @@ export function validateSlipPurchase(race: PurchaseRace, entries: readonly RaceE
     }
     if (!item.combinations.length) return "조합을 하나 이상 선택해 주세요.";
   }
-  return validatePurchase(race, entries, items.flatMap((item) => item.combinations), balance, approvals);
+  return validatePurchase({ ...race, raceKind: race.raceKind }, entries, items.flatMap((item) => item.combinations), balance, approvals);
 }
 
 export function completeSlipPurchase(race: PurchaseRace, entries: readonly RaceEntry[], items: readonly BetSlipItem[], purchaseId: string, storage: DemoStorage | undefined = undefined, now: () => Date = () => new Date()): PurchaseResult {
