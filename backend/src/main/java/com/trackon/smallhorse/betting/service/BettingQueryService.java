@@ -46,6 +46,9 @@ public class BettingQueryService {
                        coalesce(sum(case when p.status <> 'SETTLED' then p.total_stake else 0 end), 0) as pending_stake,
                        coalesce(sum(case when p.status <> 'SETTLED' then (select count(*) from racing.bet_ticket t where t.purchase_id=p.purchase_id) else 0 end), 0) as pending_ticket_count,
                        count(*) filter (where r.is_final) as finalized_race_count,
+                       count(*) filter (where p.status = 'SETTLED') as settled_purchase_count,
+                       count(*) filter (where exists (select 1 from racing.bet_ticket t where t.purchase_id=p.purchase_id and t.outcome='HIT')) as hit_purchase_count,
+                       coalesce(sum((select coalesce(sum(t.return_amount),0) from racing.bet_ticket t where t.purchase_id=p.purchase_id and t.outcome is not null)), 0) as completed_payout,
                        count(*) as purchase_count,
                        coalesce(sum((select count(*) from racing.bet_ticket t where t.purchase_id=p.purchase_id)), 0) as ticket_count,
                        coalesce(sum((select count(*) from racing.bet_purchase_slot s where s.purchase_id=p.purchase_id)), 0) as slot_count
@@ -57,7 +60,10 @@ public class BettingQueryService {
         filters.bind(query);
         if (raceId != null) query.param("raceId", raceId);
         return query.query((rs, row) -> new PurchaseSummary(raceId, rs.getLong("purchase_count"), rs.getLong("slot_count"), rs.getLong("ticket_count"), rs.getLong("total_stake"), rs.getLong("pending_stake"),
-                rs.getLong("pending_ticket_count"), null, null,
+                rs.getLong("pending_ticket_count"),
+                // 마권별 정산 결과(bet_ticket.outcome)가 있는 구매만 집계한다. 정산된 구매가 없으면 비워 둔다
+                rs.getLong("settled_purchase_count") == 0 ? null : rs.getLong("hit_purchase_count"),
+                rs.getLong("settled_purchase_count") == 0 ? null : rs.getLong("completed_payout"),
                 rs.getLong("finalized_race_count"))).single();
     }
 
@@ -155,7 +161,12 @@ public class BettingQueryService {
                 : "(select coalesce(sum(t.unit_stake),0) from racing.bet_ticket t where t.purchase_id=p.purchase_id and t.slot_id=:slotId)";
         var query = jdbc.sql("""
                 select p.purchase_id, p.race_id, p.total_stake, p.created_at as confirmed_at,
-                       p.status as purchase_status, 'UPCOMING' as bet_kind, r.race_date, r.race_no, r.meet_code,
+                       p.status as purchase_status, p.race_kind::text as bet_kind,
+                       (select case when count(*) filter (where t.outcome is null) > 0 then 'PENDING'
+                                    when count(*) filter (where t.outcome = 'HIT') > 0 then 'HIT' else 'MISS' end
+                        from racing.bet_ticket t where t.purchase_id = p.purchase_id) as bet_result,
+                       (select cast(sum(t.return_amount) as bigint) from racing.bet_ticket t
+                        where t.purchase_id = p.purchase_id and t.outcome is not null) as payout_amount, r.race_date, r.race_no, r.meet_code,
                        (select count(*) from racing.bet_purchase_slot s where s.purchase_id=p.purchase_id) as purchase_slot_count,
                        """ + filteredStakeSql + " as filtered_stake," + """
                        c.name as meet_name, r.status as race_status, r.is_final,
@@ -181,7 +192,9 @@ public class BettingQueryService {
                         rs.getBoolean("is_final") ? "FINAL" : "PENDING", rs.getString("purchase_status"),
                         rs.getString("bet_kind"), rs.getString("bet_types"), rs.getString("combination_summary"),
                         rs.getLong("line_count"), rs.getLong("purchase_slot_count"), rs.getLong("filtered_stake"),
-                        "PENDING", "SETTLED".equals(rs.getString("purchase_status")) ? "COMPLETED" : "PENDING", null,
+                        // 마권별 정산 결과(bet_ticket.outcome) 기준. 지난 경주는 구매 즉시 정산된다
+                        rs.getString("bet_result"), "SETTLED".equals(rs.getString("purchase_status")) ? "COMPLETED" : "PENDING",
+                        (Long) rs.getObject("payout_amount", Long.class),
                         includeCombinations ? listLines(rs.getObject("purchase_id", java.util.UUID.class).toString(), slotId) : List.of()))
                 .list();
         int totalPages = (int) Math.ceil((double) total / size);

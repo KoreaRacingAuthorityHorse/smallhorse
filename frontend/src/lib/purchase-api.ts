@@ -42,7 +42,15 @@ export async function getServerPurchaseDetail(purchaseId: string, signal?: Abort
   return response.json();
 }
 
+/** 화면의 경주 ID → 서버 race_id. 지난 경주는 race-123 형식이다 */
+export function serverRaceId(raceId: string) {
+  const match = /^(?:race-)?(\d+)$/.exec(raceId);
+  if (!match) throw new PurchaseApiError("경주 정보를 확인할 수 없어요.", 400);
+  return Number(match[1]);
+}
+
 export async function createServerPurchase(raceId: string, items: BetSlipItem[], purchaseId: string, allowDuplicateTickets = false): Promise<{ purchase: BetPurchase; balance: number }> {
+  const raceKind = items[0]?.raceKind ?? "upcoming";
   const slots = items.map((item, slotIndex) => ({
     slotOrder: slotIndex + 1,
     mode: item.mode === "combination" ? "COMBINATION" : "INDIVIDUAL",
@@ -54,7 +62,7 @@ export async function createServerPurchase(raceId: string, items: BetSlipItem[],
   const response = await fetch(`${apiBase}/api/bet-purchases`, {
     method: "POST", credentials: "include", cache: "no-store",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ purchaseId, raceId: Number(raceId), raceKind: "UPCOMING", slots, allowDuplicateTickets }),
+    body: JSON.stringify({ purchaseId, raceId: serverRaceId(raceId), raceKind: raceKind === "pastBlind" ? "PAST_BLIND" : "UPCOMING", slots, allowDuplicateTickets }),
   });
   if (!response.ok) {
     let message = "구매를 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.";
@@ -71,13 +79,14 @@ export async function createServerPurchase(raceId: string, items: BetSlipItem[],
     } catch {}
     throw new PurchaseApiError(response.status === 401 ? "로그인 후 구매할 수 있습니다." : message, response.status, code, duplicates);
   }
-  const saved = await response.json() as { purchaseId: string; raceId: number; totalStake: number; confirmedAt: string; balance: number; resultStatus: "PENDING" };
+  const saved = await response.json() as { purchaseId: string; raceId: number; totalStake: number; confirmedAt: string; balance: number; resultStatus: "PENDING" | "SETTLED" };
   const purchaseLines = items.flatMap((item) => item.combinations.map((line) => ({ ...line,
     ticketId: item.id,
     raceId, raceKind: item.raceKind, slipItemId: item.id, mode: item.mode, groupId: item.groupId,
   })));
   return { balance: saved.balance, purchase: {
-    id: saved.purchaseId, raceId: String(saved.raceId), raceKind: "upcoming",
+    // 지난 경주는 화면에서 쓰는 경주 ID(race-123)를 그대로 둔다
+    id: saved.purchaseId, raceId: raceKind === "pastBlind" ? raceId : String(saved.raceId), raceKind,
     mode: new Set(items.map(({ mode }) => mode)).size > 1 ? "mixed" : items[0].mode,
     items: structuredClone(items), lines: purchaseLines, combinations: purchaseLines,
     totalStake: saved.totalStake, confirmedAt: saved.confirmedAt, resultStatus: "pending",

@@ -21,18 +21,20 @@ type Props = {
   purchaseCombinationCount?: number;
   amountLabel?: string;
   recent?: boolean;
+  /** 카드 위쪽 작은 글씨. 지난 경주 구매는 PAST RACE */
+  raceKindLabel?: string;
   children?: ReactNode;
 };
 
 const names: Record<string, string> = { WIN: "단승", PLACE: "연승", QUINELLA: "복승", EXACTA: "쌍승", QUINELLA_PLACE: "복연승", TRIO: "삼복승", TRIFECTA: "삼쌍승" };
 const formatPoints = (value: number) => `${value.toLocaleString("ko-KR")}P`;
 
-export default function PurchaseTicketCard({ ticketNumber, raceLabel, confirmedAt, totalStake, href, lines, combinationCount, slotCount, mode, combinationPurchase, combinationIndex, purchaseCombinationCount, amountLabel = "총", recent = false, children }: Props) {
+export default function PurchaseTicketCard({ ticketNumber, raceLabel, confirmedAt, totalStake, href, lines, combinationCount, slotCount, mode, combinationPurchase, combinationIndex, purchaseCombinationCount, amountLabel = "총", recent = false, raceKindLabel = "UPCOMING RACE", children }: Props) {
   return <article className={`${styles.ticket} ${recent ? styles.recent : ""}`}>
     <div className={styles.ticketTop}><span className={styles.ticketMark} aria-hidden="true">TRACK:ON</span><span className={styles.ticketNumber}>TICKET {ticketNumber}</span></div>
     {recent && <span className={styles.recentLabel}>방금 구매</span>}
     <div className={styles.ticketBody}>
-      <div className={styles.ticketRace}><span>UPCOMING RACE</span><strong>{raceLabel}</strong></div>
+      <div className={styles.ticketRace}><span>{raceKindLabel}</span><strong>{raceLabel}</strong></div>
       <div className={styles.ticketLines}>
         {lines.map((line, index) => <div className={`${styles.ticketLine} ${line.unitStake === undefined ? styles.ticketLineNoStake : ""}`} key={line.lineId ?? `${line.betType}-${index}`}>
           <span className={styles.betBadge}>{names[line.betType] ?? line.betType}</span>

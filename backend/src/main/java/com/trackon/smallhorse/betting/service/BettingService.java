@@ -17,6 +17,7 @@ import com.trackon.smallhorse.betting.domain.PointLedger;
 import com.trackon.smallhorse.betting.dto.BettingDtos.*;
 import com.trackon.smallhorse.betting.repository.PointLedgerRepository;
 import com.trackon.smallhorse.race.EntryStatus;
+import com.trackon.smallhorse.race.PastBlindSettlementService;
 import com.trackon.smallhorse.user.User;
 import com.trackon.smallhorse.user.UserRepository;
 
@@ -30,14 +31,17 @@ public class BettingService {
     private final PointLedgerRepository ledger;
     private final ObjectMapper json;
     private final boolean bettingEnabled;
+    private final PastBlindSettlementService pastBlindSettlement;
 
     public BettingService(JdbcClient jdbc, UserRepository users, PointLedgerRepository ledger,
-                          ObjectMapper json, @Value("${app.betting.enabled:false}") boolean bettingEnabled) {
+                          ObjectMapper json, @Value("${app.betting.enabled:false}") boolean bettingEnabled,
+                          PastBlindSettlementService pastBlindSettlement) {
         this.jdbc = jdbc;
         this.users = users;
         this.ledger = ledger;
         this.json = json;
         this.bettingEnabled = bettingEnabled;
+        this.pastBlindSettlement = pastBlindSettlement;
     }
 
     @Transactional
@@ -65,24 +69,33 @@ public class BettingService {
             return response(purchaseId, request, validated, existing.createdAt(), balance, existing.status());
         }
         if (!bettingEnabled) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Betting is currently disabled.");
-        if (request.raceKind() != RaceKind.UPCOMING) throw bad("Only upcoming races can be purchased.");
-
-        RaceState race = jdbc.sql("select status, scheduled_start from racing.race where race_id=:id for share")
-                .param("id", request.raceId()).query((rs, row) -> new RaceState(rs.getString("status"),
-                        rs.getTimestamp("scheduled_start") == null ? null : rs.getTimestamp("scheduled_start").toInstant()))
-                .optional().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Race not found."));
-        if (!"SCHEDULED".equals(race.status()) || race.start() == null || !race.start().isAfter(Instant.now()))
-            throw conflict("This race is no longer open for betting.");
+        // 지난 경주(블라인드)는 이미 끝난 경주라 구매 즉시 정산한다. 출전취소(경주 전에 알려진 취소)만 막고,
+        // 경주제외·출발제외는 베팅 시점에 알 수 없으므로 받아서 환불 처리한다.
+        boolean pastBlind = request.raceKind() == RaceKind.PAST_BLIND;
+        if (pastBlind) {
+            pastBlindSettlement.requirePlayable(request.raceId());
+        } else {
+            RaceState race = jdbc.sql("select status, scheduled_start from racing.race where race_id=:id for share")
+                    .param("id", request.raceId()).query((rs, row) -> new RaceState(rs.getString("status"),
+                            rs.getTimestamp("scheduled_start") == null ? null : rs.getTimestamp("scheduled_start").toInstant()))
+                    .optional().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Race not found."));
+            if (!"SCHEDULED".equals(race.status()) || race.start() == null || !race.start().isAfter(Instant.now()))
+                throw conflict("This race is no longer open for betting.");
+        }
 
         Map<Integer, EntryState> entries = loadEntries(request.raceId(), validated.horseNos());
-        if (entries.size() != validated.horseNos().size() || entries.values().stream().anyMatch(e -> !EntryStatus.isEligibleForBetting(e.status())))
+        if (entries.size() != validated.horseNos().size() || entries.values().stream().anyMatch(e -> pastBlind
+                ? EntryStatus.SCRATCHED.name().equals(e.status())
+                : !EntryStatus.isEligibleForBetting(e.status())))
             throw conflict("A selected runner is unavailable for betting.");
-        jdbc.sql("select pg_advisory_xact_lock(hashtextextended(:key, 0))")
-                .param("key", "duplicate-check:" + userId + ":" + request.raceId())
-                .query((rs, row) -> 1).single();
-        List<DuplicateTicket> duplicates = findDuplicates(userId, request.raceId(), validated.tickets());
-        if (!duplicates.isEmpty() && !request.allowDuplicateTickets())
-            throw new DuplicateTicketException(duplicates);
+        if (!pastBlind) {
+            jdbc.sql("select pg_advisory_xact_lock(hashtextextended(:key, 0))")
+                    .param("key", "duplicate-check:" + userId + ":" + request.raceId())
+                    .query((rs, row) -> 1).single();
+            List<DuplicateTicket> duplicates = findDuplicates(userId, request.raceId(), validated.tickets());
+            if (!duplicates.isEmpty() && !request.allowDuplicateTickets())
+                throw new DuplicateTicketException(duplicates);
+        }
 
         long balance = jdbc.sql("update racing.users set point_balance=point_balance-:amount where id=:user and point_balance>=:amount returning point_balance")
                 .param("amount", validated.total()).param("user", userId).query(Long.class).optional()
@@ -108,7 +121,19 @@ public class BettingService {
             }
         }
         ledger.save(new PointLedger(userId, purchaseId, -validated.total(), balance, "BET_PURCHASE", "PURCHASE", purchaseId.toString()));
-        return response(purchaseId, request, validated, createdAt, balance, "PENDING");
+        if (!pastBlind) return response(purchaseId, request, validated, createdAt, balance, "PENDING");
+
+        // 지난 경주: 같은 트랜잭션에서 정산하고 돌려받는 포인트를 지급한다
+        long returned = pastBlindSettlement.settle(purchaseId, request.raceId()).stream()
+                .mapToLong(PastBlindSettlementService.TicketResult::returnAmount).sum();
+        if (returned > 0) {
+            balance = jdbc.sql("update racing.users set point_balance=point_balance+:amount where id=:user returning point_balance")
+                    .param("amount", returned).param("user", userId).query(Long.class).single();
+            ledger.save(new PointLedger(userId, purchaseId, returned, balance, "BET_PAYOUT", "PURCHASE", purchaseId.toString()));
+        }
+        jdbc.sql("update racing.bet_purchase set status='SETTLED' where purchase_id=:id")
+                .param("id", purchaseId).update();
+        return response(purchaseId, request, validated, createdAt, balance, "SETTLED");
     }
 
     private Validated validate(PurchaseRequest request) {

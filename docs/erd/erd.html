@@ -3,7 +3,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <style>
   :root { --ink:#25201e; --muted:#77706b; --line:#d9d0c6; --paper:#fffdfa; --bg:#f7f4ef;
-          --ref:#efe7da; --master:#e3ece4; --core:#f3e3e6; --child:#e5e9f1; --edge:#8f857d; }
+          --ref:#efe7da; --master:#e3ece4; --core:#f3e3e6; --child:#e5e9f1; --service:#f3ead6; --edge:#8f857d; }
   html, body { margin:0; background:var(--bg); font-family:"Apple SD Gothic Neo","Noto Sans KR",sans-serif; color:var(--ink); }
   #canvas { position:relative; width:1720px; height:1350px; }
   h1 { position:absolute; left:40px; top:6px; margin:0; font-size:24px; letter-spacing:-.03em; }
@@ -18,7 +18,7 @@
   .t .r.k span:first-child { font-weight:700; }
   .t .r.k b { color:#71192b; }
   .ref .h { background:var(--ref); } .master .h { background:var(--master); }
-  .core .h { background:var(--core); } .child .h { background:var(--child); }
+  .core .h { background:var(--core); } .child .h { background:var(--child); } .service .h { background:var(--service); }
   .empty .h::after { content:"적재 예정"; font-size:10.5px; color:#a06a1e; font-family:sans-serif; font-weight:700; }
   .future { position:absolute; border:1.5px dashed #b5aaa0; border-radius:8px; padding:12px 14px; font-size:12.5px; color:var(--muted); background:#fbf8f4; }
   .future b { color:var(--ink); display:block; margin-bottom:6px; font-size:13px; }
@@ -28,8 +28,8 @@
   svg text { font-size:11px; fill:var(--muted); font-family:"Apple SD Gothic Neo",sans-serif; }
 </style></head>
 <body><div id="canvas">
-<h1>TRACK:ON 경주 데이터 ERD</h1>
-<div class="sub">PostgreSQL · 스키마 racing · 시드 2023-01 ~ 2026-11-22 (경주 9,732 · 출전 101,898) · 화살표는 참조(FK → PK)</div>
+<h1>TRACK:ON ERD</h1>
+<div class="sub">PostgreSQL · 스키마 racing · 경주 데이터(db/init, 시드 2023-01 ~ 2026-11-22) + 서비스 데이터(유저·포인트·구매, Flyway V1~V3) · 화살표는 참조(FK → PK)</div>
 <svg id="edges"></svg>
 </div>
 <script>
@@ -58,6 +58,13 @@ const T = {
   entry_career_snapshot: { x:980, y:870, w:330, g:"child", note:"101,898", rows:[["race_id","PK FK"],["chul_no","PK FK"],["hr_/jk_/tr_ starts · wins",""]] },
   race_odds:         { x:1360, y:250, w:320, g:"child", note:"490,326 (2026-10~11)", rows:[["race_id","PK FK"],["pool_code","PK FK"],["combination","PK"],["odds",""]] },
   entry_change:      { x:980, y:995, w:330, g:"child", note:"3,331", rows:[["change_id","PK"],["race_id · chul_no","FK"],["change_type (JOCKEY·SCRATCH)",""],["before/after_jk_no",""],["reason · announced_at",""]] },
+  // 서비스 (오른쪽 아래): 유저·포인트·구매. Flyway(backend/src/main/resources/db/migration)가 만든다
+  users:             { x:1360, y:430, w:320, g:"service", note:"유저", rows:[["id","PK"],["provider · provider_id","UK"],["nickname","UK"],["point_balance (현재 포인트)",""],["terms_agreed_at · last_login_at",""]] },
+  point_ledger:      { x:1360, y:600, w:320, g:"service", note:"포인트 내역", rows:[["ledger_id","PK"],["user_id","FK"],["purchase_id","FK"],["delta · balance_after",""],["transaction_type (구매·지급)",""]] },
+  bet_purchase:      { x:1360, y:770, w:320, g:"service", note:"구매", rows:[["purchase_id (UUID)","PK"],["user_id","FK"],["race_id","FK"],["race_kind (예정·지난 경주)",""],["total_stake · status · request_hash",""]] },
+  bet_purchase_slot: { x:1360, y:940, w:320, g:"service", note:"구매 묶음", rows:[["slot_id","PK"],["purchase_id","FK"],["slot_order · mode (개별·조합)",""]] },
+  bet_ticket:        { x:1360, y:1066, w:320, g:"service", note:"마권", rows:[["ticket_id","PK"],["slot_id · purchase_id","FK"],["race_id","FK"],["bet_type → bet_pool","FK"],["unit_stake",""],["outcome · return_amount (정산)",""]] },
+  bet_ticket_selection: { x:980, y:1170, w:330, g:"service", note:"마권이 고른 말", rows:[["ticket_id","PK FK"],["chul_no","PK"],["race_id · chul_no → race_entry","FK"],["hr_no · jk_no · position",""]] },
 };
 const HEADER = 31, ROW = 22;
 const cv = document.getElementById("canvas");
@@ -112,18 +119,23 @@ edge(E("horse", "left", "trainer_no"), E("trainer", "left", "tr_no"), "", 45);
 edge(E("horse", "left", "owner_no"), E("owner", "left", "ow_no"), "", 45);
 edge(E("horse_rating_history", "left", "hr_no"), E("horse", "left", "hr_no"), "", 40);
 edge(E("horse_treatment", "left", "hr_no"), E("horse", "left", "sex"), "", 34);
+// 서비스
+edge(E("point_ledger", "top", 60), E("users", "bottom", 60), "", 20);
+edge(E("bet_purchase", "right", "user_id"), E("users", "right", "id"), "", 60);
+edge(E("point_ledger", "right", "purchase_id"), E("bet_purchase", "right", "purchase_id"), "", 40);
+edge(E("bet_purchase", "left", "race_id"), E("race", "right", "race_id"), "구매 대상 경주", 160);
+edge(E("bet_purchase_slot", "top", 160), E("bet_purchase", "bottom", 160), "", 20);
+edge(E("bet_ticket", "top", 160), E("bet_purchase_slot", "bottom", 160), "", 20);
+edge(E("bet_ticket_selection", "right", "ticket_id"), E("bet_ticket", "left", "ticket_id"), "고른 말", 30);
+edge(E("bet_ticket_selection", "left", "race_id"), E("race_entry", "right", "win_odds"), "출전마", 60);
 
 cv.insertAdjacentHTML("beforeend", `
-<div class="future" style="left:1360px;top:430px;width:290px">
-  <b>이후 추가: 서비스 도메인</b>
-  app_user · point_ledger(포인트 거래)<br>purchase(구매) · purchase_line(베팅 라인)<br>settlement(정산)<br><br>
-  purchase_line은 race.race_id와 출주번호 조합을 가리킨다. 경주 쪽 키가 고정되어 있어 racing 스키마는 바꾸지 않는다.
-</div>
-<div class="legend" style="left:1360px;top:660px">
+<div class="legend" style="left:520px;top:960px">
   <div><i style="background:var(--ref)"></i>참조 데이터</div>
   <div><i style="background:var(--master)"></i>사람·말 (최신 정보)</div>
   <div><i style="background:var(--core)"></i>경주·출전 (핵심)</div>
   <div><i style="background:var(--child)"></i>경주·출전 상세 기록</div>
+  <div><i style="background:var(--service)"></i>서비스: 유저·포인트·구매</div>
   
   <div style="margin-top:10px">PK 기본키 · UK 유일키 · FK 참조키</div>
 </div>`);

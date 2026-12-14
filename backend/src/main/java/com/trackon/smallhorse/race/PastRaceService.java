@@ -54,8 +54,6 @@ public class PastRaceService {
             "삼복승", new PoolDef(3, false),
             "삼쌍승", new PoolDef(3, true));
 
-    static final int MAX_BETS = 100;
-    static final long MAX_STAKE = 100_000;
 
     private final PastRaceRepository repo;
 
@@ -119,14 +117,24 @@ public class PastRaceService {
         return parsePlayable(id).flatMap(this::reveal);
     }
 
-    public Settlement settle(String id, List<Bet> bets) {
-        RaceReveal reveal = revealById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "경주를 찾을 수 없어요: " + id));
-        validate(bets, reveal);
-        List<SettledBet> settled = bets.stream().map(b -> new SettledBet(b, settleBet(b, reveal))).toList();
-        return new Settlement(reveal, settled,
-                bets.stream().mapToLong(Bet::stake).sum(),
-                settled.stream().mapToLong(s -> s.outcome().payout()).sum());
+    /** 모의베팅 대상(결과·배당이 모두 있는 확정 경주)인지. 구매 검증에 쓴다 */
+    public boolean isPlayable(long raceId) {
+        playable();
+        return playableIds.contains(raceId);
+    }
+
+    /** 내부 race_id → 외부 경주 ID(race-123) */
+    public static String externalId(long raceId) {
+        return toId(raceId);
+    }
+
+    /** 외부 경주 ID(race-123) → 모의베팅 대상이면 내부 race_id */
+    public Optional<Long> playableRaceId(String id) {
+        return parsePlayable(id);
+    }
+
+    Optional<RaceReveal> revealByRaceId(long raceId) {
+        return reveal(raceId);
     }
 
     // ---- 조립 ----
@@ -181,35 +189,6 @@ public class PastRaceService {
     }
 
     // ---- 정산 ----
-
-    private static void validate(List<Bet> bets, RaceReveal reveal) {
-        if (bets == null || bets.isEmpty()) {
-            throw bad("베팅이 비어 있어요.");
-        }
-        if (bets.size() > MAX_BETS) {
-            throw bad("한 번에 " + MAX_BETS + "건까지 정산할 수 있어요.");
-        }
-        Set<Integer> numbers = reveal.entries().stream().map(RevealEntry::no).collect(Collectors.toSet());
-        long total = 0;
-        for (Bet bet : bets) {
-            PoolDef def = bet == null ? null : POOLS.get(bet.pool());
-            if (def == null) {
-                throw bad("알 수 없는 승식이에요.");
-            }
-            List<Integer> picks = bet.picks();
-            if (picks == null || picks.size() != def.picks() || new HashSet<>(picks).size() != picks.size()
-                    || !numbers.containsAll(picks)) {
-                throw bad(bet.pool() + ": 출주번호가 올바르지 않아요.");
-            }
-            if (bet.stake() <= 0 || bet.stake() % 100 != 0) {
-                throw bad("베팅 금액은 100P 단위의 양수여야 해요.");
-            }
-            total += bet.stake();
-        }
-        if (total > MAX_STAKE) {
-            throw bad("한 번에 최대 " + MAX_STAKE + "P까지 베팅할 수 있어요.");
-        }
-    }
 
     /**
      * 확정 배당표의 적중 조합과 비교해 베팅 1건을 정산한다.

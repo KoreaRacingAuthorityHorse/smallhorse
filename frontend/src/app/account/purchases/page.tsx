@@ -9,7 +9,7 @@ import { groupTicketLines } from "@/lib/ticket-groups";
 import styles from "./page.module.css";
 import { getServerPurchaseSummary, getServerPurchases, type PurchaseQuery } from "@/lib/purchase-api";
 
-type Purchase = { id: string; raceId: number; raceDate: string; raceNo: number; meetCode: number; meetName: string; totalStake: number; confirmedAt: string; betTypes: string | null; combinationSummary: string | null; combinationCount: number; slotCount: number; combinations?: TicketLine[]; raceStatus: string; raceResultStatus: string; betResultStatus: string; settlementStatus: string };
+type Purchase = { id: string; raceId: number; raceDate: string; raceNo: number; meetCode: number; meetName: string; totalStake: number; confirmedAt: string; betTypes: string | null; combinationSummary: string | null; combinationCount: number; slotCount: number; combinations?: TicketLine[]; raceStatus: string; raceResultStatus: string; betResultStatus: string; settlementStatus: string; betKind?: "UPCOMING" | "PAST_BLIND"; payoutAmount?: number | null };
 type PurchasePage = { items: Purchase[]; page: number; size: number; totalElements: number; totalPages: number };
 type PurchaseSummary = { purchaseCount: number; slotCount: number; ticketCount: number; totalStake: number; pendingStake: number; pendingTicketCount: number; hitPurchaseCount: number | null; completedPayoutAmount: number | null };
 type View = "cards" | "table";
@@ -215,7 +215,10 @@ export default function PurchaseHistoryPage() {
     <span><b>마권</b><i>{statusLabel(purchase.betResultStatus, betResultStatusLabels, "판정 대기")}</i></span>
     <span><b>정산</b><i>{statusLabel(purchase.settlementStatus, settlementStatusLabels, "정산 대기")}</i></span>
   </div>;
-  const detailLink = (purchase: Purchase) => `/betting/upcoming/${purchase.raceId}/result/${encodeURIComponent(purchase.id)}`;
+  // 지난 경주 구매는 경주 중 화면·결과가 있는 지난 경주 결과 페이지로 간다
+  const detailLink = (purchase: Purchase) => purchase.betKind === "PAST_BLIND"
+    ? `/betting/pastBlind/race-${purchase.raceId}/result/${encodeURIComponent(purchase.id)}`
+    : `/betting/upcoming/${purchase.raceId}/result/${encodeURIComponent(purchase.id)}`;
 
   return <>
     <AppHeader active="dashboard" />
@@ -294,6 +297,7 @@ export default function PurchaseHistoryPage() {
                       key={`${purchase.id}-${line.lineId ?? currentTicketIndex}`}
                       ticketNumber={currentTicketNumber}
                       raceLabel={`${purchase.meetName} 제${purchase.raceNo}경주`}
+                      raceKindLabel={purchase.betKind === "PAST_BLIND" ? "PAST RACE" : "UPCOMING RACE"}
                       confirmedAt={purchase.confirmedAt}
                       totalStake={line.unitStake ?? purchase.totalStake}
                       href={`${detailLink(purchase)}${line.slotId != null ? `?slotId=${line.slotId}` : ""}`}
