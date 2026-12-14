@@ -37,6 +37,20 @@ public interface RaceEntryRepository extends JpaRepository<RaceEntry, RaceEntry.
     /** 출전표의 연승 배당이 있는 말. 정렬·개수는 Pageable 로 정한다. */
     List<RaceEntry> findByRaceIdAndPlaceOddsIsNotNull(long raceId, Pageable pageable);
 
+    /** 결과가 나온 경주에 출주한 적 있는 기수번호. */
+    @Query("""
+            select distinct e.jkNo from RaceEntry e join Race r on r.raceId = e.raceId
+            where e.jkNo is not null and r.status = 'FINISHED' and e.statusCode not in :excluded
+            """)
+    List<String> findJockeyNosWithRuns(@Param("excluded") Collection<String> excluded);
+
+    /** 결과가 나온 경주에 출주한 적 있는 조교사번호. */
+    @Query("""
+            select distinct e.trNo from RaceEntry e join Race r on r.raceId = e.raceId
+            where e.trNo is not null and r.status = 'FINISHED' and e.statusCode not in :excluded
+            """)
+    List<String> findTrainerNosWithRuns(@Param("excluded") Collection<String> excluded);
+
     /** 기수의 최근 경기 [경주일, 경마장코드, 경주번호, 마명, 도착순위]. 결과가 나온 경주만, 최신순. */
     @Query("""
             select r.raceDate, r.meetCode, r.raceNo, e.horseName, e.finishPos

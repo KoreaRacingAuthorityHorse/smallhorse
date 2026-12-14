@@ -141,6 +141,8 @@ export const marginText = (m: string | null) => (!m ? "-" : /^[0-9½¼¾]+$/.tes
 export type Person = {
   no: string; name: string; meet: string | null; age: number | null;
   starts: number; wins: number; seconds: number; thirds: number; starts1y: number; wins1y: number;
+  /** 최근 경기 기록이 있는지 (결과가 나온 경주 출주 이력) */
+  hasRecent: boolean;
 };
 export type RecentRun = { date: string; meet: string | null; raceNo: number; horseName: string; finishPos: number | null };
 export type PersonType = "jk" | "tr";

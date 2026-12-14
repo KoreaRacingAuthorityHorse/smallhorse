@@ -3,8 +3,10 @@ package com.trackon.smallhorse.racedata.service;
 import java.time.LocalDate;
 import java.time.Period;
 import java.time.ZoneId;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -50,20 +52,22 @@ public class PeopleService {
     public List<Person> jockeys() {
         Map<Integer, String> meets = meetNames();
         LocalDate today = LocalDate.now(SEOUL);
+        Set<String> withRuns = new HashSet<>(entryRepository.findJockeyNosWithRuns(NON_STARTER));
         return jockeyRepository.findByStartsTotalGreaterThan(0).stream()
                 .map(j -> person(j.getJkNo(), j.getName(), meets.get(j.getHomeMeet()), j.getBirthDate(), today,
                         j.getStartsTotal(), j.getWinsTotal(), j.getSecondsTotal(), j.getThirdsTotal(),
-                        j.getStarts1y(), j.getWins1y()))
+                        j.getStarts1y(), j.getWins1y(), withRuns.contains(j.getJkNo())))
                 .toList();
     }
 
     public List<Person> trainers() {
         Map<Integer, String> meets = meetNames();
         LocalDate today = LocalDate.now(SEOUL);
+        Set<String> withRuns = new HashSet<>(entryRepository.findTrainerNosWithRuns(NON_STARTER));
         return trainerRepository.findByStartsTotalGreaterThan(0).stream()
                 .map(t -> person(t.getTrNo(), t.getName(), meets.get(t.getHomeMeet()), t.getBirthDate(), today,
                         t.getStartsTotal(), t.getWinsTotal(), t.getSecondsTotal(), t.getThirdsTotal(),
-                        t.getStarts1y(), t.getWins1y()))
+                        t.getStarts1y(), t.getWins1y(), withRuns.contains(t.getTrNo())))
                 .toList();
     }
 
@@ -97,9 +101,9 @@ public class PeopleService {
 
     private static Person person(String no, String name, String meet, LocalDate birth, LocalDate today,
                                  Integer starts, Integer wins, Integer seconds, Integer thirds,
-                                 Integer starts1y, Integer wins1y) {
+                                 Integer starts1y, Integer wins1y, boolean hasRecent) {
         Integer age = birth == null ? null : Period.between(birth, today).getYears();
-        return new Person(no, name, meet, age, nz(starts), nz(wins), nz(seconds), nz(thirds), nz(starts1y), nz(wins1y));
+        return new Person(no, name, meet, age, nz(starts), nz(wins), nz(seconds), nz(thirds), nz(starts1y), nz(wins1y), hasRecent);
     }
 
     private static int nz(Integer v) {
