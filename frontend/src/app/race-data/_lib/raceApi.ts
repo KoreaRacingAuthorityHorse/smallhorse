@@ -156,7 +156,7 @@ export const peopleApi = {
 
 export type HorseSummary = {
   no: string; name: string; meet: string | null; sex: string | null; age: number | null; grade: string | null;
-  trainer: string | null; starts: number; wins: number; seconds: number; thirds: number; prize: number;
+  trainer: string | null; starts: number; wins: number; seconds: number; thirds: number; starts1y: number; prize: number;
 };
 export type HorseStat = { starts: number; wins: number; seconds: number; thirds: number };
 export type HorseCondition = {

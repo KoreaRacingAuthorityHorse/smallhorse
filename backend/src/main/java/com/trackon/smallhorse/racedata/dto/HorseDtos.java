@@ -10,7 +10,7 @@ public final class HorseDtos {
 
     /** 목록 카드 한 장. age 는 생년월일이 없으면 null. */
     public record HorseSummary(String no, String name, String meet, String sex, Integer age, String grade,
-                               String trainer, int starts, int wins, int seconds, int thirds, long prize) {
+                               String trainer, int starts, int wins, int seconds, int thirds, int starts1y, long prize) {
     }
 
     /** 출주·1착·2착·3착. */

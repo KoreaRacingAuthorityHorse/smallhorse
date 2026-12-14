@@ -66,6 +66,7 @@ public class HorseService {
                 .map(h -> new HorseSummary(h.getHrNo(), h.getName(), meets.get(h.getHomeMeet()), h.getSex(),
                         age(h, year), h.getGrade(), trainers.get(h.getTrainerNo()),
                         nz(h.getStartsTotal()), nz(h.getWinsTotal()), nz(h.getSecondsTotal()), nz(h.getThirdsTotal()),
+                        nz(h.getStarts1y()),
                         h.getPrizeTotal() == null ? 0 : h.getPrizeTotal()))
                 .toList();
     }

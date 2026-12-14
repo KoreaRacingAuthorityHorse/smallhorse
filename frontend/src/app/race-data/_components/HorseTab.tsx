@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MEET_NAMES, pct, tier, wonBig } from "../_lib/data";
 import { horseApi, useApi, type HorseDetail as HorseDetailData, type HorseSummary } from "../_lib/raceApi";
 
@@ -123,10 +123,99 @@ function HorseDetail({ hrNo, onBack }: { hrNo: string; onBack: () => void }) {
   );
 }
 
+/** 정렬 기준. 값이 큰 말이 위로 온다. */
+const ratio = (n: number, d: number) => (d ? (n / d) * 100 : 0);
+const SORTS = {
+  rate: { label: "통산 승률", value: (h: HorseSummary) => ratio(h.wins, h.starts) },
+  top3: { label: "3착 이내 비율", value: (h: HorseSummary) => ratio(h.wins + h.seconds + h.thirds, h.starts) },
+  prize: { label: "상금", value: (h: HorseSummary) => h.prize },
+  starts: { label: "출주 수", value: (h: HorseSummary) => h.starts },
+  wins: { label: "1착 수", value: (h: HorseSummary) => h.wins },
+} as const;
+type SortKey = keyof typeof SORTS;
+const SORT_KEYS = Object.keys(SORTS) as SortKey[];
+
+/** 출주가 적으면 승률이 쉽게 100%가 되므로 기본으로 표본이 적은 말을 뺀다. */
+const MIN_STARTS = [0, 5, 10, 20, 30, 50];
+const DEFAULT_MIN = 5;
+const SEXES = ["수", "암", "거"];
+
+type FilterProps = {
+  open: boolean; onClose: () => void; count: number;
+  sort: SortKey; setSort: (k: SortKey) => void; minStarts: number; setMinStarts: (n: number) => void;
+  sex: string; setSex: (s: string) => void; activeOnly: boolean; setActiveOnly: (v: boolean) => void; changed: number; reset: () => void;
+};
+
+function FilterDialog({ open, onClose, count, sort, setSort, minStarts, setMinStarts, sex, setSex, activeOnly, setActiveOnly, changed, reset }: FilterProps) {
+  const ref = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dlg = ref.current;
+    if (!dlg) return;
+    if (open && !dlg.open) { dlg.showModal(); document.body.classList.add("modal-open"); }
+    if (!open && dlg.open) dlg.close();
+  }, [open]);
+
+  return (
+    <dialog
+      ref={ref}
+      className="rd-fmodal"
+      aria-label="정렬·필터"
+      onClose={() => { document.body.classList.remove("modal-open"); onClose(); }}
+      onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}
+    >
+      <div className="fh">
+        <h3>정렬·필터</h3>
+        <button type="button" className="x" aria-label="닫기" onClick={() => ref.current?.close()}>✕</button>
+      </div>
+      <div className="fb">
+        <div className="fg">
+          <span className="fl">정렬 기준<small>높은 순</small></span>
+          <div className="chips" role="group" aria-label="정렬 기준">
+            {SORT_KEYS.map((k) => (
+              <button type="button" className="rd-pill" key={k} aria-pressed={sort === k} onClick={() => setSort(k)}>{SORTS[k].label}</button>
+            ))}
+          </div>
+        </div>
+        <div className="fg">
+          <span className="fl">최소 출주<small>표본이 적은 기록 제외</small></span>
+          <div className="chips" role="group" aria-label="최소 출주 수">
+            {MIN_STARTS.map((n) => (
+              <button type="button" className="rd-pill" key={n} aria-pressed={minStarts === n} onClick={() => setMinStarts(n)}>{n ? `${n}회 이상` : "전체"}</button>
+            ))}
+          </div>
+        </div>
+        <div className="fg">
+          <span className="fl">성별</span>
+          <div className="chips" role="group" aria-label="성별">
+            {["", ...SEXES].map((s) => (
+              <button type="button" className="rd-pill" key={s || "all"} aria-pressed={sex === s} onClick={() => setSex(s)}>{s || "전체"}</button>
+            ))}
+          </div>
+        </div>
+        <div className="fg">
+          <span className="fl">활동 여부</span>
+          <div className="chips">
+            <button type="button" className="rd-pill" aria-pressed={activeOnly} onClick={() => setActiveOnly(!activeOnly)}>최근 1년 출주한 현역만</button>
+          </div>
+        </div>
+      </div>
+      <div className="fs">
+        <button type="button" className="rs" disabled={changed === 0} onClick={reset}>초기화</button>
+        <button type="button" className="go" onClick={() => ref.current?.close()}>경주마 {count.toLocaleString()}마리 보기</button>
+      </div>
+    </dialog>
+  );
+}
+
 export default function HorseTab() {
   const [meet, setMeet] = useState("");
   const [q, setQ] = useState("");
-  const [sort, setSort] = useState<"rate" | "prize" | "cnt">("rate");
+  const [sort, setSort] = useState<SortKey>("rate");
+  const [minStarts, setMinStarts] = useState(DEFAULT_MIN);
+  const [sex, setSex] = useState("");
+  const [activeOnly, setActiveOnly] = useState(false);
+  const [panel, setPanel] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const list = useApi<HorseSummary[]>(horseApi.list, true);
 
@@ -136,49 +225,70 @@ export default function HorseTab() {
 
   const query = q.trim();
   const rows = (list.data ?? [])
-    .filter((h) => h.name.includes(query) && (!meet || h.meet === meet))
+    .filter((h) => h.name.includes(query) && (!meet || h.meet === meet) && h.starts >= minStarts
+      && (!sex || h.sex === sex) && (!activeOnly || h.starts1y > 0))
     .map((h) => ({ ...h, rate: rateOf(h) }))
-    .sort((a, b) => (sort === "rate" ? b.rate - a.rate : sort === "prize" ? b.prize - a.prize : b.starts - a.starts) || b.starts - a.starts);
+    .sort((a, b) => SORTS[sort].value(b) - SORTS[sort].value(a) || b.starts - a.starts);
+  const changed = (sort !== "rate" ? 1 : 0) + (minStarts !== DEFAULT_MIN ? 1 : 0) + (sex ? 1 : 0) + (activeOnly ? 1 : 0);
+  const reset = () => { setSort("rate"); setMinStarts(DEFAULT_MIN); setSex(""); setActiveOnly(false); };
 
   return (
     <section className="rd-page" aria-labelledby="rdHorseTitle">
       <header className="rd-ph"><h2 id="rdHorseTitle">경주마</h2><p>혈통과 성적, 몸 상태를 살펴보세요.</p></header>
-      <div className="rd-bar" role="search">
-        <label className="rd-find solo">
-          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="9" cy="9" r="6" /><path d="M14 14l4 4" /></svg>
-          <input type="search" placeholder="마명으로 찾기" aria-label="마명 검색" value={q} onChange={(e) => setQ(e.target.value)} />
-        </label>
-        <select className="rd-sel" aria-label="정렬" value={sort} onChange={(e) => setSort(e.target.value as "rate" | "prize" | "cnt")}>
-          <option value="rate">승률 높은 순</option>
-          <option value="prize">상금 많은 순</option>
-          <option value="cnt">출주 많은 순</option>
-        </select>
-      </div>
-      <div className="rd-mtabs" role="tablist" aria-label="경마장">
-        {["", ...MEET_NAMES].map((m) => (
-          <button type="button" role="tab" key={m || "all"} aria-selected={m === meet} onClick={() => setMeet(m)}>{m || "전체"}</button>
-        ))}
+      <div className="rd-tool">
+        <div className="rd-bar" role="search">
+          <label className="rd-find solo">
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="9" cy="9" r="6" /><path d="M14 14l4 4" /></svg>
+            <input type="search" placeholder="마명으로 찾기" aria-label="마명 검색" spellCheck={false} autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} />
+            {q && <button type="button" className="clr" aria-label="검색어 지우기" onClick={() => setQ("")}>✕</button>}
+          </label>
+          <button type="button" className="rd-fbtn" aria-haspopup="dialog" onClick={() => setPanel(true)}>
+            정렬·필터{changed > 0 && <span className="n">{changed}</span>}
+            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M3 6h14M6 10h8M9 14h2" /></svg>
+          </button>
+        </div>
+        <FilterDialog
+          open={panel} onClose={() => setPanel(false)} count={rows.length}
+          sort={sort} setSort={setSort} minStarts={minStarts} setMinStarts={setMinStarts}
+          sex={sex} setSex={setSex} activeOnly={activeOnly} setActiveOnly={setActiveOnly} changed={changed} reset={reset}
+        />
+        <div className="rd-mrow">
+          <span className="ml">경마장</span>
+          <div className="rd-mtabs pp" role="tablist" aria-label="경마장">
+            {["", ...MEET_NAMES].map((m) => (
+              <button type="button" role="tab" key={m || "all"} aria-selected={m === meet} onClick={() => setMeet(m)}>{m || "전체"}</button>
+            ))}
+          </div>
+        </div>
       </div>
       {list.error ? (
         <div className="rd-state" role="alert"><p>목록을 불러오지 못했어요.</p><button type="button" onClick={list.retry}>다시 시도</button></div>
       ) : list.loading ? (
         <div className="rd-empty" role="status">불러오는 중이에요…</div>
       ) : (
-        <div className="rd-cards">
-          {rows.length ? rows.map((h) => (
-            <button type="button" className={`rd-pc ${tier(h.rate)}`} key={h.no} aria-label={`${h.name} 상세 보기`} onClick={() => open(h.no)}>
-              <span className="who"><b>{h.name}</b><span>{sub(h)}</span></span>
-              <span className="big-rate"><b className="num">{h.rate.toFixed(1)}%</b><span>승률</span></span>
-              <span className="meter"><i style={{ width: `${Math.min((h.rate / 25) * 100, 100)}%` }} /></span>
-              <span className="mini">
-                <span><b className="num">{h.starts}</b><span>출주</span></span>
-                <span><b className="num">{h.wins}</b><span>1착</span></span>
-                <span><b className="num">{h.wins + h.seconds + h.thirds}</b><span>3착 이내</span></span>
-              </span>
-              <span className="peek"><span>{h.trainer ? `${h.trainer} 조교사` : "조교사 정보 없음"}{h.grade && ` · ${h.grade}`}</span><em>자세히 보기</em></span>
-            </button>
-          )) : <p className="rd-empty">찾는 말이 없어요. 다른 이름으로 검색해 보세요.</p>}
-        </div>
+        <>
+          <p className="rd-count" aria-live="polite">{minStarts > 0 && `출주 ${minStarts}회 이상 · `}경주마 <b>{rows.length.toLocaleString()}</b>마리 · {SORTS[sort].label} 높은 순</p>
+          <div className="rd-cards">
+            {rows.length ? rows.map((h) => (
+              <button type="button" className={`rd-pc ${tier(h.rate)}`} key={h.no} aria-label={`${h.name} 상세 보기`} onClick={() => open(h.no)}>
+                <span className="who"><b>{h.name}</b><span>{sub(h)}</span></span>
+                <span className="big-rate"><b className="num">{h.rate.toFixed(1)}%</b><span>승률</span></span>
+                <span className="meter"><i style={{ width: `${Math.min((h.rate / 25) * 100, 100)}%` }} /></span>
+                <span className="mini">
+                  <span><b className="num">{h.starts}</b><span>출주</span></span>
+                  <span><b className="num">{h.wins}</b><span>1착</span></span>
+                  <span><b className="num">{h.wins + h.seconds + h.thirds}</b><span>3착 이내</span></span>
+                </span>
+                <span className="peek"><span>{h.trainer ? `${h.trainer} 조교사` : "조교사 정보 없음"}{h.grade && ` · ${h.grade}`}</span><em>자세히 보기</em></span>
+              </button>
+            )) : (
+              <div className="rd-empty">
+                <b>{query ? `"${query}"을(를) 찾지 못했어요` : "조건에 맞는 말이 없어요"}</b>
+                <span>마명을 다시 확인하거나 경마장을 &quot;전체&quot;로 바꾸거나 최소 출주 조건을 낮춰 보세요.</span>
+              </div>
+            )}
+          </div>
+        </>
       )}
       <p className="rd-foot">말을 누르면 혈통과 성적, 몸 상태, 최근 경주를 볼 수 있어요.</p>
     </section>
