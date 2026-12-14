@@ -61,8 +61,6 @@ export default function RaceDataPage() {
           {tab === "people" && <PeopleTab />}
           {tab === "horse" && <HorseTab />}
           {tab === "data" && <DataTab />}
-
-          {tab !== "race" && <p className="rd-demo">데모 화면 · 말과 사람 이름, 수치는 모두 가상 데이터예요</p>}
         </div>
       </main>
 

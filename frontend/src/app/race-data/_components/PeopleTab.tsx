@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { MEET_NAMES, tier } from "../_lib/data";
 import { peopleApi, useApi, type Person, type PersonType, type RecentRun } from "../_lib/raceApi";
+import { useIncremental } from "../_lib/useIncremental";
 
 const topN = (rc: RecentRun[]) => rc.filter((x) => x.finishPos && x.finishPos <= 3).length;
 const wins = (rc: RecentRun[]) => rc.filter((x) => x.finishPos === 1).length;
@@ -177,6 +178,7 @@ export default function PeopleTab() {
     .sort((a, b) => SORTS[sort].value(b) - SORTS[sort].value(a) || b.starts - a.starts);
   const changed = (sort !== "rate" ? 1 : 0) + (minStarts !== DEFAULT_MIN ? 1 : 0) + (activeOnly ? 1 : 0) + (recentOnly ? 1 : 0);
   const reset = () => { setSort("rate"); setMinStarts(DEFAULT_MIN); setActiveOnly(false); setRecentOnly(false); };
+  const { visible, sentinel, hasMore } = useIncremental(rows, [type, meet, query, sort, minStarts, activeOnly, recentOnly].join("|"));
 
   return (
     <section className="rd-page" aria-labelledby="rdPeopleTitle">
@@ -222,7 +224,7 @@ export default function PeopleTab() {
         <>
         <p className="rd-count" aria-live="polite">{minStarts > 0 && `출주 ${minStarts}회 이상 · `}{type === "jk" ? "기수" : "조교사"} <b>{rows.length.toLocaleString()}</b>명 · {SORTS[sort].label} 높은 순</p>
         <div className="rd-cards">
-          {rows.length ? rows.map((p) => (
+          {rows.length ? visible.map((p) => (
             <button type="button" className={`rd-pc ${tier(p.rate)}`} key={p.no} aria-label={`${p.name} 최근 10경기 보기`} onClick={() => setSelected(p)}>
               <span className="who"><b>{p.name}</b><span>{sub(p)}</span></span>
               <span className="big-rate"><b className="num">{p.rate.toFixed(1)}%</b><span>승률</span></span>
@@ -241,6 +243,7 @@ export default function PeopleTab() {
             </div>
           )}
         </div>
+        {hasMore && <div ref={sentinel} aria-hidden="true" style={{ height: 1 }} />}
         </>
       )}
       <p className="rd-foot">통산 성적은 조회한 시점까지의 누적 기록이에요. 카드를 누르면 최근 10경기를 볼 수 있어요.</p>

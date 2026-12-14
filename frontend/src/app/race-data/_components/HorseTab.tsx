@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { MEET_NAMES, pct, tier, wonBig } from "../_lib/data";
 import { horseApi, useApi, type HorseDetail as HorseDetailData, type HorseSummary } from "../_lib/raceApi";
+import { useIncremental } from "../_lib/useIncremental";
 
 const dotDate = (d: string) => d.replaceAll("-", ".");
 const rateOf = (h: HorseSummary) => (h.starts ? (h.wins / h.starts) * 100 : 0);
@@ -137,7 +138,7 @@ const SORT_KEYS = Object.keys(SORTS) as SortKey[];
 
 /** 출주가 적으면 승률이 쉽게 100%가 되므로 기본으로 표본이 적은 말을 뺀다. */
 const MIN_STARTS = [0, 5, 10, 20, 30, 50];
-const DEFAULT_MIN = 5;
+const DEFAULT_MIN = 50;
 const SEXES = ["수", "암", "거"];
 
 type FilterProps = {
@@ -221,8 +222,6 @@ export default function HorseTab() {
 
   const open = (no: string | null) => { setSelected(no); window.scrollTo({ top: 0 }); };
 
-  if (selected) return <section className="rd-page"><HorseDetail hrNo={selected} onBack={() => open(null)} /></section>;
-
   const query = q.trim();
   const rows = (list.data ?? [])
     .filter((h) => h.name.includes(query) && (!meet || h.meet === meet) && h.starts >= minStarts
@@ -231,6 +230,9 @@ export default function HorseTab() {
     .sort((a, b) => SORTS[sort].value(b) - SORTS[sort].value(a) || b.starts - a.starts);
   const changed = (sort !== "rate" ? 1 : 0) + (minStarts !== DEFAULT_MIN ? 1 : 0) + (sex ? 1 : 0) + (activeOnly ? 1 : 0);
   const reset = () => { setSort("rate"); setMinStarts(DEFAULT_MIN); setSex(""); setActiveOnly(false); };
+  const { visible, sentinel, hasMore } = useIncremental(rows, [meet, query, sort, minStarts, sex, activeOnly].join("|"));
+
+  if (selected) return <section className="rd-page"><HorseDetail hrNo={selected} onBack={() => open(null)} /></section>;
 
   return (
     <section className="rd-page" aria-labelledby="rdHorseTitle">
@@ -269,7 +271,7 @@ export default function HorseTab() {
         <>
           <p className="rd-count" aria-live="polite">{minStarts > 0 && `출주 ${minStarts}회 이상 · `}경주마 <b>{rows.length.toLocaleString()}</b>마리 · {SORTS[sort].label} 높은 순</p>
           <div className="rd-cards">
-            {rows.length ? rows.map((h) => (
+            {rows.length ? visible.map((h) => (
               <button type="button" className={`rd-pc ${tier(h.rate)}`} key={h.no} aria-label={`${h.name} 상세 보기`} onClick={() => open(h.no)}>
                 <span className="who"><b>{h.name}</b><span>{sub(h)}</span></span>
                 <span className="big-rate"><b className="num">{h.rate.toFixed(1)}%</b><span>승률</span></span>
@@ -288,6 +290,7 @@ export default function HorseTab() {
               </div>
             )}
           </div>
+          {hasMore && <div ref={sentinel} aria-hidden="true" style={{ height: 1 }} />}
         </>
       )}
       <p className="rd-foot">말을 누르면 혈통과 성적, 몸 상태, 최근 경주를 볼 수 있어요.</p>
