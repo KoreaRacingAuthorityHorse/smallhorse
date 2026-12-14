@@ -34,6 +34,12 @@ public class Jockey {
     @Column(name = "birth_date")
     private LocalDate birthDate;
 
+    @Column(name = "debut_date")
+    private LocalDate debutDate;
+
+    @Column(name = "part", columnDefinition = "text")
+    private String part;
+
     @Column(name = "starts_total")
     private Integer startsTotal;
 
@@ -51,4 +57,13 @@ public class Jockey {
 
     @Column(name = "wins_1y")
     private Integer wins1y;
+
+    @Column(name = "seconds_1y")
+    private Integer seconds1y;
+
+    @Column(name = "thirds_1y")
+    private Integer thirds1y;
+
+    @Column(name = "carry_kg_min", precision = 4, scale = 1)
+    private java.math.BigDecimal carryKgMin;
 }

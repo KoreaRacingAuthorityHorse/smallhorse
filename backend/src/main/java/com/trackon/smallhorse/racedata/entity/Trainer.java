@@ -34,6 +34,12 @@ public class Trainer {
     @Column(name = "birth_date")
     private LocalDate birthDate;
 
+    @Column(name = "debut_date")
+    private LocalDate debutDate;
+
+    @Column(name = "part", columnDefinition = "text")
+    private String part;
+
     @Column(name = "starts_total")
     private Integer startsTotal;
 
@@ -51,4 +57,10 @@ public class Trainer {
 
     @Column(name = "wins_1y")
     private Integer wins1y;
+
+    @Column(name = "seconds_1y")
+    private Integer seconds1y;
+
+    @Column(name = "thirds_1y")
+    private Integer thirds1y;
 }

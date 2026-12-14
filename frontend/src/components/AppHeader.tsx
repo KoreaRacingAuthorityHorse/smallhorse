@@ -139,7 +139,6 @@ export default function AppHeader({ active }: { active?: Section }) {
                 <Link href="/race-data#race" onClick={closeAll}>경주</Link>
                 <Link href="/race-data#people" onClick={closeAll}>기수·조교사</Link>
                 <Link href="/race-data#horse" onClick={closeAll}>경주마</Link>
-                <Link href="/race-data#data" onClick={closeAll}>데이터 소개</Link>
               </div>
             </details>
       <details className={styles.dropdown} onToggle={(event) => { if ((event.currentTarget as HTMLDetailsElement).open) closeOtherDropdowns(event.currentTarget as HTMLDetailsElement); }}>

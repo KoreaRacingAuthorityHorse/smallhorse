@@ -4,11 +4,41 @@ import { useEffect, useRef, useState } from "react";
 import { MEET_NAMES, pct, tier, wonBig } from "../_lib/data";
 import { horseApi, useApi, type HorseDetail as HorseDetailData, type HorseSummary } from "../_lib/raceApi";
 import { useIncremental } from "../_lib/useIncremental";
+import { useDetailNav, usePersistedState } from "../_lib/usePersisted";
+import LineChart from "./LineChart";
+import RecentRuns from "./RecentRuns";
 
 const dotDate = (d: string) => d.replaceAll("-", ".");
+/** 원본이 "5,000천원(개별)" 꼴이라 "500만원 (개별)"로 바꾼다. 금액이 아닌 값("수증" 등)은 그대로 둔다. */
+const purchaseText = (s: string | null) => {
+  const m = s?.match(/^([\d,]+)천원\s*(?:\((.+)\))?$/);
+  if (!s || !m) return s ?? "-";
+  return `${wonBig(Number(m[1].replaceAll(",", "")) * 1000)}${m[2] ? ` (${m[2]})` : ""}`;
+};
 const rateOf = (h: HorseSummary) => (h.starts ? (h.wins / h.starts) * 100 : 0);
 const sub = (h: HorseSummary) =>
   [h.meet, h.sex && h.age != null ? `${h.sex} ${h.age}세` : (h.sex ?? (h.age != null ? `${h.age}세` : null))].filter(Boolean).join(" · ");
+
+/** 세로축 눈금: 최저·최고, 차이가 크면 가운데 값도. */
+const ticks = (mn: number, mx: number) => (mx === mn ? [mn] : mx - mn >= 4 ? [mn, Math.round((mn + mx) / 2), mx] : [mn, mx]);
+
+/** 최근 경기 체중 변화. */
+function WeightChart({ runs }: { runs: HorseDetailData["recent"] }) {
+  const pts = runs.filter((x) => x.bodyWeightKg != null).reverse();
+  if (pts.length < 2) return null;
+  const ws = pts.map((x) => x.bodyWeightKg as number);
+  return (
+    <div className="rd-hz-box">
+      <h3>체중 변화<small className="num">{Math.min(...ws)}~{Math.max(...ws)}kg</small></h3>
+      <LineChart
+        label={`최근 ${pts.length}경기 체중 변화. ${Math.min(...ws)}kg에서 ${Math.max(...ws)}kg 사이`}
+        points={pts.map((x) => ({ v: x.bodyWeightKg, tip: [`${x.bodyWeightKg}kg`, dotDate(x.date), `${x.meet} ${x.raceNo}경주 · ${x.finishPos != null ? `${x.finishPos}착` : "중지"}`] }))}
+        yTicks={ticks(Math.min(...ws), Math.max(...ws))} yFmt={(v) => `${v}kg`}
+        from={dotDate(pts[0].date)} to={dotDate(pts[pts.length - 1].date)}
+      />
+    </div>
+  );
+}
 
 function HorseDetail({ hrNo, onBack }: { hrNo: string; onBack: () => void }) {
   const { data: h, error, loading, retry } = useApi<HorseDetailData>(horseApi.detail(hrNo));
@@ -17,9 +47,6 @@ function HorseDetail({ hrNo, onBack }: { hrNo: string; onBack: () => void }) {
   if (loading || !h) return <div><button type="button" className="rd-back" onClick={onBack}>‹ 목록으로</button><div className="rd-empty" role="status">불러오는 중이에요…</div></div>;
 
   const c = h.condition;
-  const weights = h.recent.map((x) => x.bodyWeightKg).filter((v): v is number => v != null).reverse();
-  const mn = Math.min(...weights), mx = Math.max(...weights);
-  const pts = weights.map((v, i) => [10 + i * (280 / (weights.length - 1)), 54 - (mx === mn ? 0.5 : (v - mn) / (mx - mn)) * 44]);
   const stats: [string, typeof h.total][] = [["통산", h.total], ["최근 1년", h.year], ["최근 6개월", h.sixMonths]];
   const tags = [h.meet, h.sex && h.age != null ? `${h.sex} ${h.age}세` : null, h.grade, h.origin ? `${h.origin} 산` : null].filter(Boolean);
 
@@ -39,7 +66,7 @@ function HorseDetail({ hrNo, onBack }: { hrNo: string; onBack: () => void }) {
           <div><dt>조교사</dt><dd>{h.trainer ?? "-"}</dd></div>
           <div><dt>마주</dt><dd>{h.owner ?? "-"}</dd></div>
           <div><dt>생년월일</dt><dd className="num">{h.birthDate ? dotDate(h.birthDate) : "-"}</dd></div>
-          <div><dt>최근 거래가</dt><dd>{h.purchase ?? "-"}</dd></div>
+          <div><dt>최근 거래가</dt><dd>{purchaseText(h.purchase)}</dd></div>
           <div className="full">
             <dt>혈통</dt>
             <dd className="ped">
@@ -51,7 +78,7 @@ function HorseDetail({ hrNo, onBack }: { hrNo: string; onBack: () => void }) {
         </dl>
       </div>
 
-      <div className="rd-hz-grid">
+      <div className="rd-hz-grid swap">
         <div>
           <div className="rd-hz-box">
             <h3>통산 성적</h3>
@@ -93,30 +120,19 @@ function HorseDetail({ hrNo, onBack }: { hrNo: string; onBack: () => void }) {
               </>
             ) : <p className="rd-empty">출전 기록이 없어 몸 상태를 알 수 없어요.</p>}
           </div>
+          <WeightChart runs={h.recent} />
         </div>
         <div>
           <div className="rd-hz-box">
             <h3>최근 {h.recent.length}경기 <small>{h.recent.filter((x) => x.finishPos === 1).length}승 · 3착 이내 {h.recent.filter((x) => x.finishPos && x.finishPos <= 3).length}회</small></h3>
             {h.recent.length ? (
-              <ul className="rd-hz-rc">
-                {h.recent.map((x, i) => (
-                  <li key={i}>
-                    <span className="d num">{+x.date.slice(5, 7)}/{+x.date.slice(8, 10)}</span>
-                    <span className="g"><b>{x.meet} {x.raceNo}경주{x.distance != null && ` · ${x.distance}m`}</b><small>{[x.jockey && `${x.jockey} 기수`, x.time].filter(Boolean).join(" · ") || "-"}</small></span>
-                    <span className="w num">{x.bodyWeightKg != null ? <>{x.bodyWeightKg}kg<small>체중</small></> : "-"}</span>
-                    <span className={`o ${x.finishPos == null ? "x" : x.finishPos <= 3 ? `r${x.finishPos}` : ""}`}>{x.finishPos != null ? `${x.finishPos}착` : "중지"}</span>
-                  </li>
-                ))}
-              </ul>
+              <RecentRuns rows={h.recent.map((x) => ({
+                date: x.date, pos: x.finishPos,
+                title: `${x.meet} ${x.raceNo}경주${x.distance != null ? ` · ${x.distance}m` : ""}`,
+                sub: [x.jockey && `${x.jockey} 기수`, x.time].filter(Boolean).join(" · ") || undefined,
+                side: x.bodyWeightKg != null ? `${x.bodyWeightKg}kg` : undefined,
+              }))} />
             ) : <p className="rd-empty">최근 경기 기록이 없어요.</p>}
-            {weights.length > 1 && (
-              <div className="rd-hz-chart">
-                <div className="lb"><span>체중 변화</span><span className="num">{mn}~{mx}kg</span></div>
-                <svg viewBox="0 0 300 64" preserveAspectRatio="none" aria-label={`최근 ${weights.length}경기 체중 변화`}>
-                  <polyline vectorEffect="non-scaling-stroke" points={pts.map((p) => p.join(",")).join(" ")} />
-                </svg>
-              </div>
-            )}
           </div>
         </div>
       </div>
@@ -210,17 +226,16 @@ function FilterDialog({ open, onClose, count, sort, setSort, minStarts, setMinSt
 }
 
 export default function HorseTab() {
-  const [meet, setMeet] = useState("");
-  const [q, setQ] = useState("");
-  const [sort, setSort] = useState<SortKey>("rate");
-  const [minStarts, setMinStarts] = useState(DEFAULT_MIN);
-  const [sex, setSex] = useState("");
-  const [activeOnly, setActiveOnly] = useState(false);
+  const [meet, setMeet] = usePersistedState("horse.meet", "", (v) => typeof v === "string");
+  const [q, setQ] = usePersistedState("horse.q", "", (v) => typeof v === "string");
+  const [sort, setSort] = usePersistedState<SortKey>("horse.sort", "rate", (v) => typeof v === "string" && v in SORTS);
+  const [minStarts, setMinStarts] = usePersistedState("horse.minStarts", DEFAULT_MIN, (v) => MIN_STARTS.includes(v as number));
+  const [sex, setSex] = usePersistedState("horse.sex", "", (v) => v === "" || SEXES.includes(v as string));
+  const [activeOnly, setActiveOnly] = usePersistedState("horse.activeOnly", false, (v) => typeof v === "boolean");
   const [panel, setPanel] = useState(false);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, open] = useDetailNav();
   const list = useApi<HorseSummary[]>(horseApi.list, true);
 
-  const open = (no: string | null) => { setSelected(no); window.scrollTo({ top: 0 }); };
 
   const query = q.trim();
   const rows = (list.data ?? [])

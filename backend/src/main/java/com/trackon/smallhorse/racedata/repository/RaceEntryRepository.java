@@ -71,6 +71,62 @@ public interface RaceEntryRepository extends JpaRepository<RaceEntry, RaceEntry.
     List<Object[]> findRecentByTrainer(@Param("no") String no, @Param("excluded") Collection<String> excluded,
                                        Pageable pageable);
 
+    /** 기수의 출주 이력 [경주일, 거리, 도착순위, 인기순위, 단승배당, 마번, 마명]. 결과가 나온 경주만, 최신순. */
+    @Query("""
+            select r.raceDate, r.distanceM, e.finishPos, e.popularityRank, e.winOdds, e.hrNo, e.horseName
+            from RaceEntry e join Race r on r.raceId = e.raceId
+            where e.jkNo = :no and r.status = 'FINISHED' and e.statusCode not in :excluded
+            order by r.raceDate desc, r.raceNo desc
+            """)
+    List<Object[]> findRunsByJockey(@Param("no") String no, @Param("excluded") Collection<String> excluded);
+
+    /** 조교사의 출주 이력. 컬럼은 findRunsByJockey 와 같다. */
+    @Query("""
+            select r.raceDate, r.distanceM, e.finishPos, e.popularityRank, e.winOdds, e.hrNo, e.horseName
+            from RaceEntry e join Race r on r.raceId = e.raceId
+            where e.trNo = :no and r.status = 'FINISHED' and e.statusCode not in :excluded
+            order by r.raceDate desc, r.raceNo desc
+            """)
+    List<Object[]> findRunsByTrainer(@Param("no") String no, @Param("excluded") Collection<String> excluded);
+
+    /** 기수별·인기순위별 [기수번호, 인기순위, 출주, 1착]. 결과가 나온 출주만. 기수 상세의 비교군 평균용. */
+    @Query("""
+            select e.jkNo, e.popularityRank, count(e), coalesce(sum(case when e.finishPos = 1 then 1 else 0 end), 0)
+            from RaceEntry e join Race r on r.raceId = e.raceId
+            where e.jkNo is not null and r.status = 'FINISHED' and e.statusCode not in :excluded
+              and e.popularityRank is not null and e.finishPos is not null
+            group by e.jkNo, e.popularityRank
+            """)
+    List<Object[]> countByJockeyPopularity(@Param("excluded") Collection<String> excluded);
+
+    /** 기수별·경주거리별 [기수번호, 거리, 출주, 1착]. */
+    @Query("""
+            select e.jkNo, r.distanceM, count(e), coalesce(sum(case when e.finishPos = 1 then 1 else 0 end), 0)
+            from RaceEntry e join Race r on r.raceId = e.raceId
+            where e.jkNo is not null and r.status = 'FINISHED' and e.statusCode not in :excluded and e.finishPos is not null
+            group by e.jkNo, r.distanceM
+            """)
+    List<Object[]> countByJockeyDistance(@Param("excluded") Collection<String> excluded);
+
+    /** 조교사별·인기순위별 [조교사번호, 인기순위, 출주, 1착]. */
+    @Query("""
+            select e.trNo, e.popularityRank, count(e), coalesce(sum(case when e.finishPos = 1 then 1 else 0 end), 0)
+            from RaceEntry e join Race r on r.raceId = e.raceId
+            where e.trNo is not null and r.status = 'FINISHED' and e.statusCode not in :excluded
+              and e.popularityRank is not null and e.finishPos is not null
+            group by e.trNo, e.popularityRank
+            """)
+    List<Object[]> countByTrainerPopularity(@Param("excluded") Collection<String> excluded);
+
+    /** 조교사별·경주거리별 [조교사번호, 거리, 출주, 1착]. */
+    @Query("""
+            select e.trNo, r.distanceM, count(e), coalesce(sum(case when e.finishPos = 1 then 1 else 0 end), 0)
+            from RaceEntry e join Race r on r.raceId = e.raceId
+            where e.trNo is not null and r.status = 'FINISHED' and e.statusCode not in :excluded and e.finishPos is not null
+            group by e.trNo, r.distanceM
+            """)
+    List<Object[]> countByTrainerDistance(@Param("excluded") Collection<String> excluded);
+
     /** 말의 최근 경기 [경주일, 경마장코드, 경주번호, 거리, 도착순위, 기수명, 기록(초), 마체중]. 결과가 나온 경주만, 최신순. */
     @Query("""
             select r.raceDate, r.meetCode, r.raceNo, r.distanceM, e.finishPos, e.jockeyName, e.finishTime, e.bodyWeightKg

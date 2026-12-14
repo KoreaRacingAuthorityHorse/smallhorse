@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.trackon.smallhorse.racedata.dto.PeopleDtos.Person;
+import com.trackon.smallhorse.racedata.dto.PeopleDtos.PersonDetail;
 import com.trackon.smallhorse.racedata.dto.PeopleDtos.RecentRun;
 import com.trackon.smallhorse.racedata.service.PeopleService;
 
@@ -25,6 +26,16 @@ public class PeopleController {
     @GetMapping("/jockeys")
     public List<Person> jockeys() {
         return service.jockeys();
+    }
+
+    @GetMapping("/jockeys/{jkNo}")
+    public PersonDetail jockey(@PathVariable String jkNo) {
+        return service.jockeyDetail(jkNo);
+    }
+
+    @GetMapping("/trainers/{trNo}")
+    public PersonDetail trainer(@PathVariable String trNo) {
+        return service.trainerDetail(trNo);
     }
 
     @GetMapping("/jockeys/{jkNo}/recent")

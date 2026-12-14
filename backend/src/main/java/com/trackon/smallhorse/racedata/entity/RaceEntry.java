@@ -99,6 +99,9 @@ public class RaceEntry {
     @Column(name = "margin_raw", columnDefinition = "text")
     private String marginRaw;
 
+    @Column(name = "popularity_rank", columnDefinition = "int2")
+    private Integer popularityRank;
+
     @Column(name = "win_odds", precision = 7, scale = 1)
     private BigDecimal winOdds;
 
