@@ -1,13 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { MEET_NAMES, PEOPLE, tier, type Person, type RecentRun } from "../_lib/data";
+import { MEET_NAMES, tier } from "../_lib/data";
+import { peopleApi, useApi, type Person, type PersonType, type RecentRun } from "../_lib/raceApi";
 
-const topN = (rc: RecentRun[]) => rc.filter((x) => x.stOrd && x.stOrd <= 3).length;
-const wins = (rc: RecentRun[]) => rc.filter((x) => x.stOrd === 1).length;
+const topN = (rc: RecentRun[]) => rc.filter((x) => x.finishPos && x.finishPos <= 3).length;
+const wins = (rc: RecentRun[]) => rc.filter((x) => x.finishPos === 1).length;
+const rateOf = (p: Person) => (p.starts ? (p.wins / p.starts) * 100 : 0);
+const sub = (p: Person) => [p.meet, p.age != null ? `${p.age}세` : null].filter(Boolean).join(" · ");
 
-function RecordDrawer({ person, onClose }: { person: Person | null; onClose: () => void }) {
+function RecordDrawer({ type, person, onClose }: { type: PersonType; person: Person | null; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const recent = useApi<RecentRun[]>(person ? peopleApi.recent(type, person.no) : null);
 
   useEffect(() => {
     const dlg = ref.current;
@@ -20,9 +24,9 @@ function RecordDrawer({ person, onClose }: { person: Person | null; onClose: () 
     if (!person && dlg.open) dlg.close();
   }, [person]);
 
-  const rc = person?.recent ?? [];
-  const run = rc.filter((x) => x.stOrd);
-  const avg = run.length ? (run.reduce((s, x) => s + (x.stOrd ?? 0), 0) / run.length).toFixed(1) : "-";
+  const rc = recent.data ?? [];
+  const run = rc.filter((x) => x.finishPos);
+  const avg = run.length ? (run.reduce((s, x) => s + (x.finishPos ?? 0), 0) / run.length).toFixed(1) : "-";
 
   return (
     <dialog
@@ -37,27 +41,37 @@ function RecordDrawer({ person, onClose }: { person: Person | null; onClose: () 
           <div className="dh">
             <div>
               <h3>{person.name}</h3>
-              <p>{person.meet} · {person.age}세 · 통산 승률 {((person.w / person.T) * 100).toFixed(1)}%</p>
+              <p>{sub(person)} · 통산 승률 {rateOf(person).toFixed(1)}%</p>
             </div>
             <button type="button" className="x" aria-label="닫기" onClick={() => ref.current?.close()}>✕</button>
           </div>
           <div className="db">
-            <h4>최근 10경기 요약</h4>
-            <div className="rd-sum3">
-              <div><b className="num">{wins(rc)}</b><span>1착</span></div>
-              <div><b className="num">{topN(rc)}</b><span>3착 이내</span></div>
-              <div><b className="num">{avg}</b><span>평균 착순</span></div>
-            </div>
-            <h4>경기별 기록</h4>
-            <ul className="rd-rl">
-              {rc.map((x, i) => (
-                <li key={i}>
-                  <span className="d num">{+x.rcDate.slice(4, 6)}/{+x.rcDate.slice(6)}</span>
-                  <span className="g"><span>{x.meet} {x.rcNo}경주</span><small>기승마 {x.hrName}</small></span>
-                  <span className={`o ${x.stOrd === null ? "x" : x.stOrd <= 3 ? `r${x.stOrd}` : ""}`}>{x.stOrd ? `${x.stOrd}착` : "중지"}</span>
-                </li>
-              ))}
-            </ul>
+            {recent.error ? (
+              <div className="rd-state" role="alert"><p>최근 기록을 불러오지 못했어요.</p><button type="button" onClick={recent.retry}>다시 시도</button></div>
+            ) : recent.loading ? (
+              <p className="rd-empty">불러오는 중이에요…</p>
+            ) : (
+              <>
+                <h4>최근 10경기 요약</h4>
+                <div className="rd-sum3">
+                  <div><b className="num">{wins(rc)}</b><span>1착</span></div>
+                  <div><b className="num">{topN(rc)}</b><span>3착 이내</span></div>
+                  <div><b className="num">{avg}</b><span>평균 착순</span></div>
+                </div>
+                <h4>경기별 기록</h4>
+                {rc.length ? (
+                  <ul className="rd-rl">
+                    {rc.map((x, i) => (
+                      <li key={i}>
+                        <span className="d num">{+x.date.slice(5, 7)}/{+x.date.slice(8, 10)}</span>
+                        <span className="g"><span>{x.meet} {x.raceNo}경주</span><small>{type === "jk" ? "기승마" : "출주마"} {x.horseName}</small></span>
+                        <span className={`o ${x.finishPos === null ? "x" : x.finishPos <= 3 ? `r${x.finishPos}` : ""}`}>{x.finishPos ? `${x.finishPos}착` : "중지"}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="rd-empty">최근 경기 기록이 없어요.</p>}
+              </>
+            )}
           </div>
         </>
       )}
@@ -66,17 +80,18 @@ function RecordDrawer({ person, onClose }: { person: Person | null; onClose: () 
 }
 
 export default function PeopleTab() {
-  const [type, setType] = useState<"jk" | "tr">("jk");
+  const [type, setType] = useState<PersonType>("jk");
   const [meet, setMeet] = useState("");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<"rate" | "cnt">("rate");
   const [selected, setSelected] = useState<Person | null>(null);
+  const list = useApi<Person[]>(peopleApi.list(type), true);
 
   const query = q.trim();
-  const rows = PEOPLE[type]
+  const rows = (list.data ?? [])
     .filter((p) => p.name.includes(query) && (!meet || p.meet === meet))
-    .map((p) => ({ ...p, rate: (p.w / p.T) * 100 }))
-    .sort((a, b) => (sort === "rate" ? b.rate - a.rate : b.T - a.T));
+    .map((p) => ({ ...p, rate: rateOf(p) }))
+    .sort((a, b) => (sort === "rate" ? b.rate - a.rate : b.starts - a.starts));
 
   return (
     <section className="rd-page" aria-labelledby="rdPeopleTitle">
@@ -103,23 +118,29 @@ export default function PeopleTab() {
           <button type="button" role="tab" key={m || "all"} aria-selected={m === meet} onClick={() => setMeet(m)}>{m || "전체"}</button>
         ))}
       </div>
-      <div className="rd-cards">
-        {rows.length ? rows.map((p) => (
-          <button type="button" className={`rd-pc ${tier(p.rate)}`} key={p.no} aria-label={`${p.name} 최근 10경기 보기`} onClick={() => setSelected(p)}>
-            <span className="who"><b>{p.name}</b><span>{p.meet} · {p.age}세</span></span>
-            <span className="big-rate"><b className="num">{p.rate.toFixed(1)}%</b><span>승률</span></span>
-            <span className="meter"><i style={{ width: `${Math.min((p.rate / 20) * 100, 100)}%` }} /></span>
-            <span className="mini">
-              <span><b className="num">{p.T.toLocaleString()}</b><span>출주</span></span>
-              <span><b className="num">{p.w}</b><span>1착</span></span>
-              <span><b className="num">{p.w + p.p2 + p.p3}</b><span>3착 이내</span></span>
-            </span>
-            <span className="peek"><span>최근 10경기 <b>{wins(p.recent)}승 · 3착 이내 {topN(p.recent)}회</b></span><em>자세히 보기</em></span>
-          </button>
-        )) : <p className="rd-empty">찾는 이름이 없어요. 다른 이름으로 검색해 보세요.</p>}
-      </div>
+      {list.error ? (
+        <div className="rd-state" role="alert"><p>목록을 불러오지 못했어요.</p><button type="button" onClick={list.retry}>다시 시도</button></div>
+      ) : list.loading ? (
+        <p className="rd-empty">불러오는 중이에요…</p>
+      ) : (
+        <div className="rd-cards">
+          {rows.length ? rows.map((p) => (
+            <button type="button" className={`rd-pc ${tier(p.rate)}`} key={p.no} aria-label={`${p.name} 최근 10경기 보기`} onClick={() => setSelected(p)}>
+              <span className="who"><b>{p.name}</b><span>{sub(p)}</span></span>
+              <span className="big-rate"><b className="num">{p.rate.toFixed(1)}%</b><span>승률</span></span>
+              <span className="meter"><i style={{ width: `${Math.min((p.rate / 20) * 100, 100)}%` }} /></span>
+              <span className="mini">
+                <span><b className="num">{p.starts.toLocaleString()}</b><span>출주</span></span>
+                <span><b className="num">{p.wins}</b><span>1착</span></span>
+                <span><b className="num">{p.wins + p.seconds + p.thirds}</b><span>3착 이내</span></span>
+              </span>
+              <span className="peek"><span>최근 1년 <b>{p.starts1y.toLocaleString()}회 출주 · {p.wins1y}승</b></span><em>자세히 보기</em></span>
+            </button>
+          )) : <p className="rd-empty">찾는 이름이 없어요. 다른 이름으로 검색해 보세요.</p>}
+        </div>
+      )}
       <p className="rd-foot">통산 성적은 조회한 시점까지의 누적 기록이에요. 카드를 누르면 최근 10경기를 볼 수 있어요.</p>
-      <RecordDrawer person={selected} onClose={() => setSelected(null)} />
+      <RecordDrawer type={type} person={selected} onClose={() => setSelected(null)} />
     </section>
   );
 }

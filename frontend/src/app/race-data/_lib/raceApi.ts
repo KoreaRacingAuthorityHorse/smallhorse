@@ -135,3 +135,17 @@ export const NON_STARTER = new Set(["SCRATCHED", "EXCLUDED", "START_EXCLUDED", "
 
 /** 도착차: "1¾" → "1¾마신", "목"·"코"·"머리"는 그대로 */
 export const marginText = (m: string | null) => (!m ? "-" : /^[0-9½¼¾]+$/.test(m) ? `${m}마신` : m);
+
+/* ---- 기수·조교사 (backend: com.trackon.smallhorse.racedata.dto.PeopleDtos) ---- */
+
+export type Person = {
+  no: string; name: string; meet: string | null; age: number | null;
+  starts: number; wins: number; seconds: number; thirds: number; starts1y: number; wins1y: number;
+};
+export type RecentRun = { date: string; meet: string | null; raceNo: number; horseName: string; finishPos: number | null };
+export type PersonType = "jk" | "tr";
+
+export const peopleApi = {
+  list: (type: PersonType) => (type === "jk" ? "/api/jockeys" : "/api/trainers"),
+  recent: (type: PersonType, no: string) => `${peopleApi.list(type)}/${encodeURIComponent(no)}/recent`,
+};

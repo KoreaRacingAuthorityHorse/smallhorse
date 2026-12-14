@@ -41,6 +41,12 @@ public class RaceEntry {
     @Column(name = "horse_name", columnDefinition = "text")
     private String horseName;
 
+    @Column(name = "jk_no", columnDefinition = "text")
+    private String jkNo;
+
+    @Column(name = "tr_no", columnDefinition = "text")
+    private String trNo;
+
     @Column(name = "jockey_name", columnDefinition = "text")
     private String jockeyName;
 
