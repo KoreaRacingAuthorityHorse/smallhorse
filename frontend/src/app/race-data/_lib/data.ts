@@ -15,7 +15,6 @@ const picker = (rnd: () => number) => <T,>(a: readonly T[]) => a[Math.floor(rnd(
 export const HORSES = ["한강캡틴", "청룡의꿈", "새벽질주", "황금빛노을", "강철심장", "푸른초원", "불꽃승부", "은빛갈기", "천하무적", "바람의아들", "별빛기수", "폭풍전야", "행운의여신", "대지의왕", "번개발굽", "승리의함성"];
 const JK = [["박태종", "080103"], ["김동현", "080211"], ["이서준", "080304"], ["최우진", "080415"], ["정하늘", "080522"], ["문세영", "080098"], ["조은별", "080617"], ["한지호", "080733"], ["유재민", "080844"], ["오태양", "080901"]] as const;
 const TR = [["서인석", "070165"], ["김영관", "070101"], ["박대흥", "070188"], ["이신영", "070214"], ["최기홍", "070250"], ["안병기", "070302"], ["송문길", "070377"], ["지용철", "070410"]] as const;
-const OW = [["나기두", "121008"], ["김해강", "121120"], ["박유진", "121207"], ["이도윤", "121315"]] as const;
 
 /* 기수·조교사 */
 export type RecentRun = { rcDate: string; meet: string; rcNo: number; hrName: string; stOrd: number | null };
@@ -42,47 +41,6 @@ function genPeople() {
 }
 export const PEOPLE = genPeople();
 
-/* 경주마 */
-export type HorseRun = { d: string; meet: string; no: number; dist: number; o: number; jk: string; t: string; wt: number };
-export type Horse = {
-  name: string; en: string; no: string; meet: string; sex: string; age: number; birth: string; rank: string; origin: string;
-  tr: string; ow: string; sire: readonly [string, string]; dam: readonly [string, string];
-  T: number; w: number; p2: number; p3: number; Y: number; y1: number; s6: number; prize: number; prizeY: number; price: string;
-  bits: string[]; ill: { d: string; n: string }[]; bl: number; bld: string[]; recent: HorseRun[];
-};
-
-function genHorses(): Horse[] {
-  const r = seeded(77), pk = picker(r);
-  const EN: Record<string, string> = { "한강캡틴": "HANGANG CAPTAIN", "청룡의꿈": "CHEONGRYONG DREAM", "새벽질주": "SAEBYEOK SPRINT", "황금빛노을": "GOLDEN SUNSET", "강철심장": "STEEL HEART", "푸른초원": "BLUE MEADOW", "불꽃승부": "FIRE DUEL", "은빛갈기": "SILVER MANE", "천하무적": "INVINCIBLE", "바람의아들": "SON OF WIND", "별빛기수": "STARLIGHT RIDER", "폭풍전야": "BEFORE STORM", "행운의여신": "LADY FORTUNE", "대지의왕": "KING OF EARTH", "번개발굽": "LIGHTNING HOOF", "승리의함성": "VICTORY CRY" };
-  const SIRE = [["메니피", "MENIFEE"], ["캡틴스티브", "CAPTAIN STEVE"], ["더웨이", "THE WAY"], ["스마트스트라이크", "SMART STRIKE"], ["애니기븐새터데이", "ANY GIVEN SATURDAY"]] as const;
-  const DAM = [["스마트어트랙션", "SMART ATTRACTION"], ["그레이렌", "GREY WREN"], ["달리자", "DALLIJA"], ["별의노래", "STAR SONG"], ["하늘정원", "SKY GARDEN"]] as const;
-  const BITS = ["계란형큰고리재갈", "망사눈가면", "혀보정끈", "망사가면", "반가지큰고리재갈", "양털코굴레"];
-  const ILL = ["운동기인성 피로회복", "좌전구절찰과상", "인푸렌자예방접종", "교돌상", "양전지 근육통", "감기"];
-  const fmtT = (sec: number) => `${Math.floor(sec / 60)}:${(sec % 60).toFixed(1).padStart(4, "0")}`;
-  return HORSES.map((name, i) => {
-    const meet = MEET_NAMES[i % 3], T = 8 + Math.floor(r() * 50), rate = 0.04 + r() * 0.2;
-    const w = Math.round(T * rate), p2 = Math.round(T * (0.08 + r() * 0.1)), p3 = Math.round(T * (0.08 + r() * 0.1));
-    const Y = Math.max(2, Math.round(T * (0.3 + r() * 0.4))), y1 = Math.round((w * Y) / T), s6 = Math.max(1, Math.round(Y * 0.5));
-    let wt = 440 + Math.floor(r() * 60);
-    const recent = RACEDAYS.map((d) => {
-      wt += Math.floor(r() * 13) - 6;
-      const u = r(), o = u < rate * 1.4 ? 1 : u < rate * 3 ? 2 + Math.floor(r() * 2) : 4 + Math.floor(r() * 8), dist = pk([1000, 1200, 1400, 1700, 1800]);
-      return { d, meet, no: 1 + Math.floor(r() * 10), dist, o, jk: pk(JK)[0], t: fmtT(dist / 16.4 + r() * 3), wt };
-    });
-    const bl = r() < 0.25 ? 1 + Math.floor(r() * 2) : 0;
-    return {
-      name, en: EN[name], no: String(43000 + i * 517).padStart(7, "0"), meet, sex: pk(["수", "암", "거"]), age: 3 + Math.floor(r() * 4),
-      birth: `20${19 + Math.floor(r() * 4)}.0${2 + Math.floor(r() * 3)}.${10 + Math.floor(r() * 18)}`,
-      rank: pk(["국6", "국5", "국4", "국3"]), origin: pk(["한국", "한국", "미국", "일본"]), tr: pk(TR)[0], ow: pk(OW)[0], sire: pk(SIRE), dam: pk(DAM),
-      T, w, p2, p3, Y, y1, s6, prize: Math.round(((T * 6 + w * 40) * 1e6) / 4 + r() * 5e7), prizeY: Math.round(Y * 7e6),
-      price: pk(["50,000천원(개별)", "자가생산", "수증", "12,000천원(경매)"]),
-      bits: r() < 0.15 ? [] : Array.from({ length: 1 + Math.floor(r() * 3) }, () => pk(BITS)).filter((x, i, a) => a.indexOf(x) === i),
-      ill: Array.from({ length: Math.floor(r() * 3) }, (_, k) => ({ d: `2026.0${9 - k}.${10 + Math.floor(r() * 18)}`, n: pk(ILL) })),
-      bl, bld: ["2025.12.20", "2026.03.08"].slice(0, bl), recent,
-    };
-  });
-}
-export const HORSE_LIST = genHorses();
 
 /* 데이터 소개 */
 export const SOURCES = [

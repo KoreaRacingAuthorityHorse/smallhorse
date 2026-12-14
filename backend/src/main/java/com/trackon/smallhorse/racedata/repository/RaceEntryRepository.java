@@ -70,4 +70,36 @@ public interface RaceEntryRepository extends JpaRepository<RaceEntry, RaceEntry.
             """)
     List<Object[]> findRecentByTrainer(@Param("no") String no, @Param("excluded") Collection<String> excluded,
                                        Pageable pageable);
+
+    /** 말의 최근 경기 [경주일, 경마장코드, 경주번호, 거리, 도착순위, 기수명, 기록(초), 마체중]. 결과가 나온 경주만, 최신순. */
+    @Query("""
+            select r.raceDate, r.meetCode, r.raceNo, r.distanceM, e.finishPos, e.jockeyName, e.finishTime, e.bodyWeightKg
+            from RaceEntry e join Race r on r.raceId = e.raceId
+            where e.hrNo = :no and r.status = 'FINISHED' and e.statusCode not in :excluded
+            order by r.raceDate desc, r.raceNo desc
+            """)
+    List<Object[]> findRecentByHorse(@Param("no") String no, @Param("excluded") Collection<String> excluded,
+                                     Pageable pageable);
+
+    /** 말의 가장 최근 출전 [RaceEntry, 경주일, 경마장코드, 경주번호]. 예정 경주 포함, 최신순. */
+    @Query("""
+            select e, r.raceDate, r.meetCode, r.raceNo
+            from RaceEntry e join Race r on r.raceId = e.raceId
+            where e.hrNo = :no and e.statusCode not in :excluded
+            order by r.raceDate desc, r.raceNo desc
+            """)
+    List<Object[]> findLatestByHorse(@Param("no") String no, @Param("excluded") Collection<String> excluded,
+                                     Pageable pageable);
+
+    /** 기준일 이후 결과가 나온 경주의 [출주, 1착, 2착, 3착]. 한 줄이 나온다. */
+    @Query("""
+            select count(e),
+                   coalesce(sum(case when e.finishPos = 1 then 1 else 0 end), 0),
+                   coalesce(sum(case when e.finishPos = 2 then 1 else 0 end), 0),
+                   coalesce(sum(case when e.finishPos = 3 then 1 else 0 end), 0)
+            from RaceEntry e join Race r on r.raceId = e.raceId
+            where e.hrNo = :no and r.status = 'FINISHED' and e.statusCode not in :excluded and r.raceDate >= :since
+            """)
+    List<Object[]> countHorseSince(@Param("no") String no, @Param("excluded") Collection<String> excluded,
+                                   @Param("since") java.time.LocalDate since);
 }

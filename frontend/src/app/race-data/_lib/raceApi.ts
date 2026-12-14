@@ -151,3 +151,33 @@ export const peopleApi = {
   list: (type: PersonType) => (type === "jk" ? "/api/jockeys" : "/api/trainers"),
   recent: (type: PersonType, no: string) => `${peopleApi.list(type)}/${encodeURIComponent(no)}/recent`,
 };
+
+/* ---- 경주마 (backend: com.trackon.smallhorse.racedata.dto.HorseDtos) ---- */
+
+export type HorseSummary = {
+  no: string; name: string; meet: string | null; sex: string | null; age: number | null; grade: string | null;
+  trainer: string | null; starts: number; wins: number; seconds: number; thirds: number; prize: number;
+};
+export type HorseStat = { starts: number; wins: number; seconds: number; thirds: number };
+export type HorseCondition = {
+  date: string; meet: string | null; raceNo: number; equipment: string[];
+  bleedingCount: number; lastBleedingDate: string | null; treatments: { date: string; name: string }[];
+};
+export type HorseRun = {
+  date: string; meet: string | null; raceNo: number; distance: number | null; finishPos: number | null;
+  jockey: string | null; time: string | null; bodyWeightKg: number | null;
+};
+export type HorseDetail = {
+  no: string; name: string; nameEn: string | null; meet: string | null; sex: string | null; age: number | null;
+  birthDate: string | null; grade: string | null; origin: string | null; trainer: string | null; owner: string | null;
+  sire: string | null; dam: string | null; purchase: string | null; prize: number;
+  total: HorseStat; year: HorseStat; sixMonths: HorseStat;
+  /** 가장 최근 출전 기준. 출전 기록이 없으면 null */
+  condition: HorseCondition | null;
+  recent: HorseRun[];
+};
+
+export const horseApi = {
+  list: "/api/horses",
+  detail: (no: string) => `/api/horses/${encodeURIComponent(no)}`,
+};

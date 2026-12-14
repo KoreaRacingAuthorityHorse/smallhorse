@@ -2,6 +2,7 @@ package com.trackon.smallhorse.racedata.entity;
 
 import java.io.Serializable;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 import org.hibernate.annotations.Immutable;
 
@@ -79,6 +80,12 @@ public class RaceEntry {
 
     @Column(name = "equipment", columnDefinition = "text")
     private String equipment;
+
+    @Column(name = "bleeding_count", columnDefinition = "int2")
+    private Integer bleedingCount;
+
+    @Column(name = "last_bleeding_date")
+    private LocalDate lastBleedingDate;
 
     @Column(name = "status_code", columnDefinition = "text")
     private String statusCode;
