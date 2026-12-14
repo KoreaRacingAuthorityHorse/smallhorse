@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Bet, BlindRace, RaceReveal } from "@/lib/past-race/types";
-import { REFUND_STATUSES } from "@/lib/past-race/settle";
+import type { ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { placeDepth } from "@/lib/past-race/settle";
 import ReplayCanvas, { type ReplayTick } from "./ReplayCanvas";
 import { saddleStyle } from "./saddle";
 import styles from "./live.module.css";
@@ -31,13 +33,17 @@ function liveState(bet: Bet, rankOf: (no: number) => number, places: number): Li
 }
 
 /** 몰입형 경주 중 화면. 결과(마명·손익)는 결승 뒤에 공개한다. */
-export default function LiveRace({ reveal, race, bets, myPicks, onFinish, onSkip }: {
+const noopSubscribe = () => () => {};
+
+export default function LiveRace({ reveal, race, bets, myPicks, onFinish, onSkip, children }: {
   reveal: RaceReveal;
   race: BlindRace;
   bets: Bet[];
   myPicks: number[];
   onFinish: () => void;
   onSkip: () => void;
+  /** 경주 중 화면 위에 띄울 것(시상식 팝업). 화면 밖은 inert라 여기 넣어야 눌린다 */
+  children?: ReactNode;
 }) {
   const [tick, setTick] = useState<ReplayTick | null>(null);
   const [speed, setSpeed] = useState(1);
@@ -60,7 +66,20 @@ export default function LiveRace({ reveal, race, bets, myPicks, onFinish, onSkip
     };
   }, []);
 
-  const places = useMemo(() => (reveal.entries.filter((e) => !REFUND_STATUSES.includes(e.status)).length <= 7 ? 2 : 3), [reveal]);
+  const places = useMemo(() => placeDepth(reveal), [reveal]);
+
+  // 전체 화면이 떠 있는 동안 뒤에 가려진 페이지(메뉴·버튼)로 Tab 이동이나 스크린리더 탐색이 가지 않게 막는다
+  const overlayRef = useRef<HTMLDivElement>(null);
+  // 서버 렌더에는 document가 없으므로 브라우저에서만 포털을 연다
+  const mounted = useSyncExternalStore(noopSubscribe, () => true, () => false);
+  useEffect(() => {
+    const overlay = overlayRef.current;
+    if (!mounted || !overlay) return;
+    const hidden = Array.from(document.body.children).filter((el): el is HTMLElement => el instanceof HTMLElement && el !== overlay && !el.inert);
+    hidden.forEach((el) => { el.inert = true; });
+    overlay.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+    return () => hidden.forEach((el) => { el.inert = false; });
+  }, [mounted]);
 
   const onTick = useCallback((next: ReplayTick) => {
     setTick(next);
@@ -86,8 +105,9 @@ export default function LiveRace({ reveal, race, bets, myPicks, onFinish, onSkip
   const overallText = !tick ? "출발 준비" : hits && bets.length > 1 ? `${bets.length}건 중 ${hits}건 적중 중!` : LIVE_LABEL[overall];
   const progress = tick ? Math.min(1, tick.t / tick.endT) : 0;
 
-  return (
-    <div className={styles.overlay} role="region" aria-label="경주 중 화면">
+  if (!mounted) return null;
+  return createPortal(
+    <div ref={overlayRef} className={styles.overlay} role="dialog" aria-modal="true" aria-label="경주 중 화면">
       <header className={styles.top}>
         <span className={styles.live}><span className={styles.dot} aria-hidden="true" />LIVE</span>
         <span className={styles.info}>{race.meet} · {race.distance.toLocaleString("ko-KR")}m · {race.grade}</span>
@@ -128,6 +148,8 @@ export default function LiveRace({ reveal, race, bets, myPicks, onFinish, onSkip
           })}
         </ol>
       </footer>
-    </div>
+      {children}
+    </div>,
+    document.body,
   );
 }

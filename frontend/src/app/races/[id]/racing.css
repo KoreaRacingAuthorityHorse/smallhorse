@@ -529,3 +529,10 @@
 .bet-style { display: inline-block; padding: 3px 9px; border-radius: 999px; background: #f3eee8; color: #4a4340; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .bet-delta { font-size: 12px; color: var(--muted); }
 .bet-delta.is-drop { color: #9c2f3f; }
+
+/* 지난 경주: 경주 정보를 어두운 카드에 모은다 */
+.bet-race-card { display: flex; flex-wrap: wrap; gap: 10px 22px; margin: 14px 0 0; padding: 14px 18px; border-radius: 14px; background: var(--ink, #25201e); color: var(--paper, #fffdfa); list-style: none; }
+.bet-race-card li { display: flex; flex-direction: column; gap: 2px; min-width: 64px; }
+.bet-race-card span { font-size: 11px; font-weight: 700; letter-spacing: .04em; color: #c9bfb4; }
+.bet-race-card b { font-size: 15px; font-weight: 800; }
+.bet-race-card .is-accent b { color: #e3c48e; }
