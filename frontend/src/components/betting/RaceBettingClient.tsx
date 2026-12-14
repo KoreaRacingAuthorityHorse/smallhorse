@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { Race, RaceConditions, RaceEntry } from "@/types/racing";
 import type { BlindEntry } from "@/lib/past-race/types";
@@ -73,6 +74,7 @@ function RaceConditionsLine({ conditions: c }: { conditions: RaceConditions }) {
 
 export default function RaceBettingClient({ race, entries, tableEntries, raceKind = "upcoming", testOnly = false }: { race: Race; entries: RaceEntry[]; tableEntries?: BlindEntry[]; raceKind?: "upcoming" | "pastBlind"; testOnly?: boolean }) {
   const key = `trackon:bet-draft:${raceKind}:${race.id}`;
+  const router = useRouter();
   const [draft, setDraft] = useState(initialDraft);
   const [slip, setSlip] = useState<BetSlipItem[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -170,6 +172,8 @@ export default function RaceBettingClient({ race, entries, tableEntries, raceKin
             setRecentPurchaseIds([purchase.id]);
             const purchasedIds = new Set(purchase.items?.map((item) => item.id));
             save(draft, slip.filter((item) => !purchasedIds.has(item.id)));
+            // 지난 경주는 구매 즉시 정산되므로 바로 경주 중 화면(결과 페이지)으로 간다
+            if (raceKind === "pastBlind") router.push(`/betting/pastBlind/${encodeURIComponent(race.id)}/result/${encodeURIComponent(purchase.id)}`);
           }} />}
         {testOnly && <p className="bet-muted" role="status">테스트 입력 경로입니다. 구매·포인트 차감은 비활성화되어 있습니다.</p>}
       </aside>
