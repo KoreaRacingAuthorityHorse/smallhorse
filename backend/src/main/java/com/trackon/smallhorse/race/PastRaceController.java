@@ -5,25 +5,25 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.trackon.smallhorse.race.PastPurchaseQueryService.PastPurchaseView;
 import com.trackon.smallhorse.race.PastRaceDtos.BlindRace;
 import com.trackon.smallhorse.race.PastRaceDtos.LearningStats;
 import com.trackon.smallhorse.race.PastRaceDtos.RaceCount;
 import com.trackon.smallhorse.race.PastRaceDtos.RaceReveal;
-import com.trackon.smallhorse.race.PastRaceDtos.SettleRequest;
-import com.trackon.smallhorse.race.PastRaceDtos.Settlement;
 
 /**
- * 지난 경주 블라인드 모의베팅 API. 로그인 없이 쓸 수 있다.
- * 프론트 frontend/src/lib/past-race/service.ts 의 함수와 1:1로 대응한다.
+ * 지난 경주 블라인드 모의베팅 API.
+ * 경주 뽑기·경주 전 정보·통계는 로그인 없이 볼 수 있고, 결과(마명·순위·배당)는 그 경주를 구매한 사람만 볼 수 있다.
+ * 구매·정산은 POST /api/bet-purchases (raceKind=PAST_BLIND)로 하고 즉시 정산된다.
  */
 @RestController
 @RequestMapping("/api/past-races")
@@ -32,9 +32,11 @@ public class PastRaceController {
     private static final Set<String> VENUES = Set.of("서울", "부산경남", "제주", "영천");
 
     private final PastRaceService service;
+    private final PastPurchaseQueryService purchases;
 
-    public PastRaceController(PastRaceService service) {
+    public PastRaceController(PastRaceService service, PastPurchaseQueryService purchases) {
         this.service = service;
+        this.purchases = purchases;
     }
 
     /** 학습 팁 통계 (getLearningStats) */
@@ -65,16 +67,31 @@ public class PastRaceController {
         return service.blindRaceById(id).orElseThrow(PastRaceController::notFound);
     }
 
-    /** 결과 공개 정보 (getRevealById). 결과 화면 새로고침용 */
+    /** 결과 공개 정보 (getRevealById). 이 경주를 구매한 로그인 사용자만 */
     @GetMapping("/{id}/reveal")
-    public RaceReveal reveal(@PathVariable String id) {
+    public RaceReveal reveal(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
+        long raceId = service.playableRaceId(id).orElseThrow(PastRaceController::notFound);
+        if (!purchases.hasPurchased(userId(jwt), raceId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "베팅한 경주의 결과만 볼 수 있어요.");
+        }
         return service.revealById(id).orElseThrow(PastRaceController::notFound);
     }
 
-    /** 베팅 정산 (settleRace) */
-    @PostMapping("/{id}/settle")
-    public Settlement settle(@PathVariable String id, @RequestBody SettleRequest request) {
-        return service.settle(id, request == null ? null : request.bets());
+    /** 내 지난 경주 구매 1건: 마권별 정산 결과 + 경주 결과 */
+    @GetMapping("/purchases/{purchaseId}")
+    public PastPurchaseView purchase(@AuthenticationPrincipal Jwt jwt, @PathVariable String purchaseId) {
+        return purchases.purchase(userId(jwt), purchaseId);
+    }
+
+    private static long userId(Jwt jwt) {
+        if (jwt == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        }
+        try {
+            return Long.parseLong(jwt.getSubject());
+        } catch (RuntimeException e) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        }
     }
 
     private static String venue(String venue) {
