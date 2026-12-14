@@ -16,6 +16,8 @@ public final class PastRaceDtos {
     public record BlindEntry(
             int no,
             boolean scratched,
+            /** 출전취소·경주제외·출발제외 중 하나. 고를 수 있는 말이면 null */
+            String withdrawnReason,
             String sex,
             Integer age,
             String origin,

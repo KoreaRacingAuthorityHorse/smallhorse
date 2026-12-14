@@ -18,6 +18,7 @@ import com.trackon.smallhorse.betting.dto.BettingDtos.*;
 import com.trackon.smallhorse.betting.repository.PointLedgerRepository;
 import com.trackon.smallhorse.race.EntryStatus;
 import com.trackon.smallhorse.race.PastBlindSettlementService;
+import com.trackon.smallhorse.race.PastRaceService;
 import com.trackon.smallhorse.user.User;
 import com.trackon.smallhorse.user.UserRepository;
 
@@ -85,7 +86,7 @@ public class BettingService {
 
         Map<Integer, EntryState> entries = loadEntries(request.raceId(), validated.horseNos());
         if (entries.size() != validated.horseNos().size() || entries.values().stream().anyMatch(e -> pastBlind
-                ? EntryStatus.SCRATCHED.name().equals(e.status())
+                ? PastRaceService.withdrawnReason(e.status()) != null
                 : !EntryStatus.isEligibleForBetting(e.status())))
             throw conflict("A selected runner is unavailable for betting.");
         if (!pastBlind) {
