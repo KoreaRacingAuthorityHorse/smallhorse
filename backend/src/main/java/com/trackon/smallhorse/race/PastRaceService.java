@@ -139,12 +139,24 @@ public class PastRaceService {
 
     // ---- 조립 ----
 
+    /** 베팅할 수 없는 말이면 화면에 보일 사유, 아니면 null. */
+    public static String withdrawnReason(String statusCode) {
+        if (statusCode == null) return null;
+        return switch (statusCode) {
+            case "SCRATCHED" -> "출전취소";
+            case "EXCLUDED" -> "경주제외";
+            case "START_EXCLUDED" -> "출발제외";
+            default -> null;
+        };
+    }
+
     private Optional<BlindRace> blindRace(long raceId) {
         return repo.findRace(raceId).map(race -> {
             List<BlindEntryRow> rows = repo.findBlindEntries(raceId);
-            // 출전취소는 실제로도 베팅 전에 빠지므로 인기 순위에서 제외
+            // 출전취소·경주제외·출발제외된 말은 고를 수 없게 하고 인기 순위에서도 뺀다.
+            // 경주제외는 실제로는 발매 뒤에 정해지지만, 고르면 환불뿐이라 체험에서는 미리 막는다.
             List<BlindEntryRow> live = rows.stream()
-                    .filter(e -> !"SCRATCHED".equals(e.statusCode()) && e.winOdds() != null)
+                    .filter(e -> withdrawnReason(e.statusCode()) == null && e.winOdds() != null)
                     .sorted(Comparator.comparingDouble(BlindEntryRow::winOdds))
                     .toList();
             Map<Integer, Integer> favRank = new HashMap<>();
@@ -152,10 +164,11 @@ public class PastRaceService {
                 favRank.put(live.get(i).no(), i + 1);
             }
             List<BlindEntry> entries = rows.stream().map(e -> {
-                boolean scratched = "SCRATCHED".equals(e.statusCode());
+                String withdrawn = withdrawnReason(e.statusCode());
+                boolean scratched = withdrawn != null;
                 Double jk = e.jkStarts1y() != null && e.jkStarts1y() > 0 && e.jkWins1y() != null
                         ? round1(e.jkWins1y() * 100.0 / e.jkStarts1y()) : null;
-                return new BlindEntry(e.no(), scratched, e.sex(), e.age(), e.origin(), e.rating(), e.carriedKg(),
+                return new BlindEntry(e.no(), scratched, withdrawn, e.sex(), e.age(), e.origin(), e.rating(), e.carriedKg(),
                         e.jockeyAllowanceKg(), e.bodyWeight(), e.bodyWeightDelta(), e.recent(),
                         style(e.relS1f(), e.gain(), e.nPrev()), e.starts(), e.wins(), jk,
                         scratched ? null : e.winOdds(), scratched ? null : e.placeOdds(), favRank.get(e.no()));

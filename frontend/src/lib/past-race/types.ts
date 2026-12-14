@@ -10,6 +10,8 @@ export type RunningStyle = "초반 질주형" | "중간 추격형" | "막판 추
 export interface BlindEntry {
   no: number;
   scratched: boolean;
+  /** 출전취소·경주제외·출발제외 중 하나. 고를 수 있는 말이면 null */
+  withdrawnReason?: string | null;
   sex: string;
   age: number | null;
   origin: string | null;

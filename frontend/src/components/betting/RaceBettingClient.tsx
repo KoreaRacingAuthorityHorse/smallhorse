@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import PastSteps from "@/components/past-race/PastSteps";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { Race, RaceConditions, RaceEntry } from "@/types/racing";
@@ -70,6 +71,23 @@ function RaceConditionsLine({ conditions: c }: { conditions: RaceConditions }) {
   if (!items.length) return null;
   return <ul className="bet-conditions" aria-label="경주 조건">{items.map(([label, value]) =>
     <li key={label}><span>{label}</span> {value}</li>)}</ul>;
+}
+
+/** 지난 경주: 거리·두수·등급과 경주 조건을 어두운 카드 하나에 모은다. */
+function PastRaceCard({ race }: { race: Race }) {
+  const c = race.conditions;
+  const items: [string, string, boolean?][] = [
+    ["거리", `${race.distance.toLocaleString()}m`],
+    ["출전", `${race.entryCount}두`],
+    ...(race.className ? [["등급", race.className] as [string, string]] : []),
+    ...(c?.weather ? [["날씨", c.weather] as [string, string]] : []),
+    ...(c?.track ? [["주로", c.waterPct != null ? `${c.track} · 함수율 ${c.waterPct}%` : c.track] as [string, string]] : []),
+    ...(c?.weightRule ? [["부담", c.weightRule] as [string, string]] : []),
+    ...(c?.ageCond ? [["연령", c.ageCond] as [string, string]] : []),
+    ...(c?.bigRace ? [["경주", "특별·대상", true] as [string, string, boolean]] : []),
+  ];
+  return <ul className="bet-race-card" aria-label="경주 정보">{items.map(([label, value, accent]) =>
+    <li key={label} className={accent ? "is-accent" : undefined}><span>{label}</span><b>{value}</b></li>)}</ul>;
 }
 
 export default function RaceBettingClient({ race, entries, tableEntries, raceKind = "upcoming", testOnly = false }: { race: Race; entries: RaceEntry[]; tableEntries?: BlindEntry[]; raceKind?: "upcoming" | "pastBlind"; testOnly?: boolean }) {
@@ -145,11 +163,13 @@ export default function RaceBettingClient({ race, entries, tableEntries, raceKin
   const pending = pendingItem ? inspectSlipAddition(slip, pendingItem, user?.pointBalance ?? null) : null;
 
   return <div className="bet-page"><AppHeader active="bet-upcoming" /><main className="bet-main"><div className="bet-container">
-    <Link className="bet-back" href="/dashboard">← 경주 목록으로</Link>
+    <Link className="bet-back" href={raceKind === "pastBlind" ? "/challenge/past" : "/dashboard"}>{raceKind === "pastBlind" ? "← 다른 경주 뽑기" : "← 경주 목록으로"}</Link>
+    {raceKind === "pastBlind" && <PastSteps current={1} />}
     <header className="bet-heading"><div><div className="bet-eyebrow">{raceKind === "pastBlind" ? "PAST RACE · BLIND" : race.status === "FINISHED" ? "PAST RACE" : "UPCOMING RACE"}　/　RACE DETAIL</div>
       <h1>{race.venueName ?? tracks[race.trackCode]} {raceKind === "pastBlind" ? "지난 경주" : `${String(race.raceNo).padStart(2, "0")}R`}</h1>
-      <p>{[race.raceDate, race.startTime, `${race.distance.toLocaleString()}m`, `${race.entryCount}두`, race.className].filter(Boolean).join(" · ")}</p>
-      {race.conditions && <RaceConditionsLine conditions={race.conditions} />}</div><span className={`bet-status ${race.status === "OPEN" ? "is-open" : ""}`}>{status[race.status]}</span></header>
+      {raceKind === "pastBlind" ? <PastRaceCard race={race} /> : <>
+        <p>{[race.raceDate, race.startTime, `${race.distance.toLocaleString()}m`, `${race.entryCount}두`, race.className].filter(Boolean).join(" · ")}</p>
+        {race.conditions && <RaceConditionsLine conditions={race.conditions} />}</>}</div><span className={`bet-status ${race.status === "OPEN" ? "is-open" : ""}`}>{status[race.status]}</span></header>
     <div className="bet-layout">
       <div className="bet-primary">
         <section className="bet-panel bet-entries" aria-labelledby="bet-entries-title">

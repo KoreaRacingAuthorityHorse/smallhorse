@@ -36,6 +36,8 @@ export interface RaceEntry {
   horseName: string;
   jockeyName: string;
   scratched: boolean;
+  /** 고를 수 없는 사유 표시. 없으면 "출전취소" */
+  scratchLabel?: string;
   odds: number;
   /** 아래는 상세 표(최근 5전·스타일·전적·부담중량)용. 없으면 "미제공"으로 보인다 */
   recent?: string[];

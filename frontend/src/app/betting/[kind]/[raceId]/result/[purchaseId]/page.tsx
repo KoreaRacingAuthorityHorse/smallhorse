@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import AppHeader from "@/components/AppHeader";
 import PodiumModal from "@/components/past-race/PodiumModal";
+import PastSteps from "@/components/past-race/PastSteps";
 import LiveRace from "@/components/past-race/LiveRace";
 import { saddleStyle } from "@/components/past-race/saddle";
 import type { PurchaseSettlement, SettledPurchaseGroup, SettledPurchaseLine } from "@/lib/past-race/settle-purchase";
@@ -315,14 +316,13 @@ function SettledResult({ purchaseId, reveal, race, settlement, stats }: { purcha
     onClose={phase === "live" ? showResult : () => setPodiumOpen(false)} onReplay={replay} />;
 
   if (phase === "live") {
-    return <>
-      <LiveRace key={liveKey} reveal={reveal} race={race} bets={settlement.lines.map((l) => l.bet)} myPicks={myPicks}
-        onFinish={onLiveFinish} onSkip={showResult} />
-      {podium}
-    </>;
+    // 시상식 팝업은 경주 중 화면 안에 넣는다. 화면 밖 페이지는 경주 중에 inert라 거기 두면 눌리지 않는다.
+    return <LiveRace key={liveKey} reveal={reveal} race={race} bets={settlement.lines.map((l) => l.bet)} myPicks={myPicks}
+      onFinish={onLiveFinish} onSkip={showResult}>{podium}</LiveRace>;
   }
 
   return <>
+    <PastSteps current={3} />
     <section className={styles.verdict} aria-labelledby="purchase-result-title">
       <div className={styles.verdictMain}>
         <p className={styles.raceLine}><span className={styles.revealTag}>공개</span>{reveal.date.replaceAll("-", ".")} {race.meet} {reveal.raceNo}경주 · {reveal.raceName}</p>
