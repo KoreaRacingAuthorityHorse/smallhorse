@@ -1,13 +1,18 @@
 "use client";
 
-import { createContext, use } from "react";
+import { createContext, useContext } from "react";
 import type { CurrentUser } from "@/lib/auth";
 
-export const AuthContext = createContext<Promise<CurrentUser | null> | null>(null);
+// A null fallback keeps independently rendered routes/slots usable as signed-out pages.
+export const AuthContext = createContext<CurrentUser | null>(null);
+export const AuthBalanceContext = createContext<((balance: number) => void) | null>(null);
+
+export function useUpdatePointBalance(): (balance: number) => void {
+  const update = useContext(AuthBalanceContext);
+  return update ?? (() => undefined);
+}
 
 // 로그인한 사용자(없으면 null). Promise 를 풀 때까지 suspend 하므로 <Suspense> 안에서만 쓴다.
 export function useAuth(): CurrentUser | null {
-  const promise = use(AuthContext);
-  if (!promise) throw new Error("useAuth 는 AuthProvider 안에서만 쓸 수 있습니다.");
-  return use(promise);
+  return useContext(AuthContext);
 }

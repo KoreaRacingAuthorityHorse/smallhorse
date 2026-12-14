@@ -20,6 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.trackon.smallhorse.betting.domain.BetType;
 import com.trackon.smallhorse.racedata.dto.RaceDtos.Conditions;
 import com.trackon.smallhorse.racedata.dto.RaceDtos.Entry;
 import com.trackon.smallhorse.racedata.dto.RaceDtos.OddsRow;
@@ -45,8 +46,9 @@ public class RaceService {
     private static final List<String> CHECKPOINT_ORDER =
             List.of("S1F", "G8F", "G6F", "1C", "2C", "G4F", "3C", "G3F", "4C", "G2F", "G1F");
 
-    private static final Set<String> POOLS =
-            Set.of("WIN", "PLACE", "QUINELLA", "EXACTA", "QUINELLA_PLACE", "TRIO", "TRIFECTA");
+    private static final Set<String> POOLS = java.util.Arrays.stream(BetType.values())
+            .map(BetType::name)
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");

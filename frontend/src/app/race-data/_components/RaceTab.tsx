@@ -9,8 +9,6 @@ import {
 } from "../_lib/raceApi";
 import { TRACK_PATH, progressDash, segPoints, startOffset, trackPoint } from "../_lib/track";
 
-type SubTab = "rank" | "seg" | "odds";
-
 function Chevron() {
   return (
     <svg className="rd-chev" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
@@ -115,10 +113,8 @@ function TrackMap({ detail, meet, sel, onSelect }: { detail: RaceDetail; meet: M
   );
 }
 
-function SegSection({ detail, meet }: { detail: RaceDetail; meet: MeetId }) {
+function SegSection({ detail, cur, setSel }: { detail: RaceDetail; cur: string; setSel: (k: string) => void }) {
   const pts = segPoints(detail.conditions.distance, detail.checkpoints);
-  const [sel, setSel] = useState(pts[0].k);
-  const cur = pts.some((x) => x.k === sel) ? sel : pts[0].k;
   const i = pts.findIndex((x) => x.k === cur), prev = i > 0 ? pts[i - 1].k : null;
   const ordAt = (e: Entry, k: string) => (k === "FIN" ? e.finishPos : (e.passOrder[k] ?? null));
   // 순위를 알 수 없는 말(출전취소·주행중지 등)은 그 지점에서 뺀다
@@ -126,9 +122,7 @@ function SegSection({ detail, meet }: { detail: RaceDetail; meet: MeetId }) {
     .flatMap((e) => { const o = ordAt(e, cur); return o == null ? [] : [{ e, o }]; })
     .sort((a, b) => a.o - b.o || a.e.chulNo - b.e.chulNo);
   return (
-    <div className="rd-segbox">
-      <div className="rd-segmap"><TrackMap detail={detail} meet={meet} sel={cur} onSelect={setSel} /></div>
-      <p className="rd-hint">지점을 누르면 그 지점을 지날 때의 순위를 볼 수 있어요.</p>
+    <>
       <div className="rd-segchips" role="tablist" aria-label="구간">
         {pts.map((x) => (
           <button type="button" key={x.k} className="rd-pill" aria-pressed={x.k === cur} onClick={() => setSel(x.k)}>{x.n}</button>
@@ -147,7 +141,7 @@ function SegSection({ detail, meet }: { detail: RaceDetail; meet: MeetId }) {
           );
         })}
       </ol>
-    </div>
+    </>
   );
 }
 
@@ -192,22 +186,19 @@ function OddsSection({ detail }: { detail: RaceDetail }) {
   );
 }
 
-function RaceView({ detail, meet, result, onResult, sub, onSub }: {
-  detail: RaceDetail; meet: MeetId; result: boolean; onResult: (v: boolean) => void; sub: SubTab; onSub: (s: SubTab) => void;
+function RaceView({ detail, meet, result, onResult }: {
+  detail: RaceDetail; meet: MeetId; result: boolean; onResult: (v: boolean) => void;
 }) {
   const [openHorse, setOpenHorse] = useState<number | null>(null);
+  const [sel, setSel] = useState("");
   const c = detail.conditions, entries = detail.entries;
   const starters = entries.filter((e) => !NON_STARTER.has(e.status));
   const hasResult = entries.some((e) => e.finishPos != null);
   const showResult = result && hasResult;
   const byOrd = [...entries].sort((a, b) => (a.finishPos ?? 999) - (b.finishPos ?? 999) || a.chulNo - b.chulNo);
   const podium = byOrd.filter((e) => e.finishPos != null && e.finishPos <= 3).slice(0, 3);
-  const subs: [SubTab, string][] = [
-    ["rank", "순위"],
-    ["seg", "구간별 순위"],
-    ...(detail.oddsPools.length ? [["odds", "배당률"] as [SubTab, string]] : []),
-  ];
-  const curSub: SubTab = subs.some(([k]) => k === sub) ? sub : "rank";
+  const segPts = segPoints(c.distance, detail.checkpoints);
+  const curSeg = segPts.some((x) => x.k === sel) ? sel : segPts[0].k;
   const rows = showResult ? byOrd : entries;
   // 모든 말이 같은 값이거나 값이 없는 칸은 비교할 정보가 없으니 숨긴다
   const showBody = entries.some((e) => e.bodyWeightKg != null);
@@ -244,17 +235,11 @@ function RaceView({ detail, meet, result, onResult, sub, onSub }: {
                 </div>
               ))}
             </div>
-            {subs.length > 1 && (
-              <div className="rd-stabs" role="tablist" aria-label="결과 보기">
-                {subs.map(([k, l]) => (
-                  <button type="button" role="tab" key={k} aria-selected={curSub === k} onClick={() => onSub(k)}>{l}</button>
-                ))}
-              </div>
-            )}
           </>
         )}
 
-        {(!showResult || curSub === "rank") && (
+        <div className={showResult ? "rd-rgrid" : undefined}>
+        {(
           <div className={`rd-list ${showResult ? "rk3" : "ent"}`}>
             {showResult && (
               <div className="rd-rhead" aria-hidden="true">
@@ -326,12 +311,36 @@ function RaceView({ detail, meet, result, onResult, sub, onSub }: {
           </div>
         )}
 
-        {showResult && curSub === "seg" && (
-          detail.checkpoints.length > 0
-            ? <SegSection key={detail.raceId} detail={detail} meet={meet} />
-            : <p className="rd-state">현재 제공되지 않는 데이터입니다.</p>
+        {showResult && (
+          <div className="rd-cards2">
+            {detail.checkpoints.length === 0 && (
+              <section className="rd-card2" aria-label="구간별 순위와 경주로 지도">
+                <h3>구간별 순위 · 경주로 지도</h3>
+                <p className="rd-state">이 경주는 구간 기록이 아직 제공되지 않아요.</p>
+              </section>
+            )}
+            {detail.checkpoints.length > 0 && (
+              <section className="rd-card2" aria-label="구간별 순위">
+                <h3>구간별 순위</h3>
+                <SegSection key={detail.raceId} detail={detail} cur={curSeg} setSel={setSel} />
+              </section>
+            )}
+            {detail.oddsPools.length > 0 && (
+              <section className="rd-card2" aria-label="배당률">
+                <h3>배당률</h3>
+                <OddsSection key={detail.raceId} detail={detail} />
+              </section>
+            )}
+            {detail.checkpoints.length > 0 && (
+              <section className="rd-card2" aria-label="경주로 지도">
+                <h3>경주로 지도</h3>
+                <div className="rd-segmap"><TrackMap detail={detail} meet={meet} sel={curSeg} onSelect={setSel} /></div>
+                <p className="rd-hint">지점을 누르면 그 지점을 지날 때의 순위를 볼 수 있어요.</p>
+              </section>
+            )}
+          </div>
         )}
-        {showResult && curSub === "odds" && <OddsSection key={detail.raceId} detail={detail} />}
+        </div>
       </div>
 
       <aside className="rd-side">
@@ -377,7 +386,6 @@ export default function RaceTab() {
   const [pref, setPref] = useState<string | null>(null); // 사용자가 고른 날짜. 그 경마장에 경주가 없으면 가까운 경주일로 보정한다
   const [no, setNo] = useState<number | null>(null);
   const [result, setResult] = useState(false);
-  const [sub, setSub] = useState<SubTab>("rank");
   const [calOpen, setCalOpen] = useState(false);
   const calWrapRef = useRef<HTMLDivElement>(null);
 
@@ -409,6 +417,8 @@ export default function RaceTab() {
 
   return (
     <section className="rd-page" aria-labelledby="rdRaceTitle">
+      <div className="rd-filter">
+      <div className="rd-ftop">
       <div className="rd-mtabs m3" role="tablist" aria-label="경마장">
         {MEET_IDS.map((m) => (
           <button type="button" role="tab" key={m} aria-selected={m === meet}
@@ -440,6 +450,7 @@ export default function RaceTab() {
           )}
         </div>
       )}
+      </div>
 
       {races && races.length > 0 && (
         <div className="rd-rtabs" role="tablist" aria-label="경주 번호">
@@ -450,6 +461,7 @@ export default function RaceTab() {
           ))}
         </div>
       )}
+      </div>
 
       {failed && (
         <div className="rd-state" role="alert">
@@ -463,7 +475,7 @@ export default function RaceTab() {
 
       {detail && (
         <div className={detailApi.stale || listApi.stale ? "rd-stale" : undefined}>
-        <RaceView key={detail.raceId} detail={detail} meet={meet} result={result} onResult={setResult} sub={sub} onSub={setSub} />
+        <RaceView key={detail.raceId} detail={detail} meet={meet} result={result} onResult={setResult} />
         </div>
       )}
     </section>

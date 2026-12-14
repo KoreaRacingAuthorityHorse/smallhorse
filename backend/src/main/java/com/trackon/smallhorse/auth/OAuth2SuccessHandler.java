@@ -53,7 +53,7 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
         Optional<User> member = userService.loginIfMember(provider, token.getName(), email, name, picture);
         if (member.isPresent()) {
             cookies.addLogin(response, member.get());
-            response.sendRedirect(frontendUrl + "/dashboard");
+            response.sendRedirect(frontendUrl + "/auth/complete");
             return;
         }
         if (email == null) {

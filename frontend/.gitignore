@@ -39,7 +39,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+.npm-cache/
 
 # etc
 .agents
+.worktrees/
 !.env.example

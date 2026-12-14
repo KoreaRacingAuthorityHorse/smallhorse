@@ -13,6 +13,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.UpdateTimestamp;
 
 /**
@@ -20,6 +21,7 @@ import org.hibernate.annotations.UpdateTimestamp;
  * 참고: 예측 기록, 포인트 내역, 알림, 체크리스트, 랭킹은 별도 테이블로 분리 예정.
  */
 @Entity
+@DynamicUpdate
 @Table(
         schema = "racing", // 경주 데이터와 같은 스키마 (db/init/01_schema.sql 에서 생성)
         name = "users", // "user" 는 PostgreSQL 예약어
