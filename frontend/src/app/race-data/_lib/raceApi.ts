@@ -135,3 +135,67 @@ export const NON_STARTER = new Set(["SCRATCHED", "EXCLUDED", "START_EXCLUDED", "
 
 /** 도착차: "1¾" → "1¾마신", "목"·"코"·"머리"는 그대로 */
 export const marginText = (m: string | null) => (!m ? "-" : /^[0-9½¼¾]+$/.test(m) ? `${m}마신` : m);
+
+/* ---- 기수·조교사 (backend: com.trackon.smallhorse.racedata.dto.PeopleDtos) ---- */
+
+export type Person = {
+  no: string; name: string; meet: string | null; age: number | null;
+  starts: number; wins: number; seconds: number; thirds: number; starts1y: number; wins1y: number;
+  /** 최근 경기 기록이 있는지 (결과가 나온 경주 출주 이력) */
+  hasRecent: boolean;
+};
+export type RecentRun = { date: string; meet: string | null; raceNo: number; horseName: string; finishPos: number | null };
+export type PersonType = "jk" | "tr";
+
+export type PersonStat = { starts: number; wins: number; seconds: number; thirds: number };
+/** avgRate: 같은 조건에서 출주 수가 비슷한 사람들의 평균 승률(%) */
+export type PersonBucket = { label: string; starts: number; wins: number; top3: number; avgRate: number | null };
+export type PersonDetail = {
+  no: string; name: string; meet: string | null; age: number | null; part: string | null;
+  debutDate: string | null; careerYears: number | null;
+  /** 기승 가능 최저 중량(kg). 기수만 있다 */
+  carryKgMin: number | null;
+  total: PersonStat; year: PersonStat;
+  /** 첫 출주 달부터 마지막 출주 달까지, 오래된 달부터 */
+  monthly: { month: string; starts: number; wins: number; days: number }[];
+  byDistance: PersonBucket[]; byPopularity: PersonBucket[];
+  /** 단승 100원씩 걸었을 때 회수율(%). 배당이 있는 출주가 없으면 rate 는 null */
+  roi: { bets: number; rate: number | null };
+  topHorses: { no: string; name: string; starts: number; wins: number; top3: number }[];
+};
+
+export const peopleApi = {
+  list: (type: PersonType) => (type === "jk" ? "/api/jockeys" : "/api/trainers"),
+  detail: (type: PersonType, no: string) => `${peopleApi.list(type)}/${encodeURIComponent(no)}`,
+  recent: (type: PersonType, no: string) => `${peopleApi.list(type)}/${encodeURIComponent(no)}/recent`,
+};
+
+/* ---- 경주마 (backend: com.trackon.smallhorse.racedata.dto.HorseDtos) ---- */
+
+export type HorseSummary = {
+  no: string; name: string; meet: string | null; sex: string | null; age: number | null; grade: string | null;
+  trainer: string | null; starts: number; wins: number; seconds: number; thirds: number; starts1y: number; prize: number;
+};
+export type HorseStat = { starts: number; wins: number; seconds: number; thirds: number };
+export type HorseCondition = {
+  date: string; meet: string | null; raceNo: number; equipment: string[];
+  bleedingCount: number; lastBleedingDate: string | null; treatments: { date: string; name: string }[];
+};
+export type HorseRun = {
+  date: string; meet: string | null; raceNo: number; distance: number | null; finishPos: number | null;
+  jockey: string | null; time: string | null; bodyWeightKg: number | null;
+};
+export type HorseDetail = {
+  no: string; name: string; nameEn: string | null; meet: string | null; sex: string | null; age: number | null;
+  birthDate: string | null; grade: string | null; origin: string | null; trainer: string | null; owner: string | null;
+  sire: string | null; dam: string | null; purchase: string | null; prize: number;
+  total: HorseStat; year: HorseStat; sixMonths: HorseStat;
+  /** 가장 최근 출전 기준. 출전 기록이 없으면 null */
+  condition: HorseCondition | null;
+  recent: HorseRun[];
+};
+
+export const horseApi = {
+  list: "/api/horses",
+  detail: (no: string) => `/api/horses/${encodeURIComponent(no)}`,
+};

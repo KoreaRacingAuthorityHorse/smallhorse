@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MEETS, MEET_IDS, wonMan, type MeetId } from "../_lib/data";
 import {
   NON_STARTER, ORIGIN, POOLS, POOL_ORDER, WEATHER_ICON, WEEK,
@@ -8,16 +8,6 @@ import {
   type Entry, type OddsRow, type Pool, type RaceDates, type RaceDetail, type RaceSummary,
 } from "../_lib/raceApi";
 import { TRACK_PATH, progressDash, segPoints, startOffset, trackPoint } from "../_lib/track";
-
-type SubTab = "rank" | "seg" | "odds";
-
-function Chevron() {
-  return (
-    <svg className="rd-chev" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <path d="M5 8l5 5 5-5" />
-    </svg>
-  );
-}
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
@@ -115,10 +105,8 @@ function TrackMap({ detail, meet, sel, onSelect }: { detail: RaceDetail; meet: M
   );
 }
 
-function SegSection({ detail, meet }: { detail: RaceDetail; meet: MeetId }) {
+function SegSection({ detail, cur, setSel, map }: { detail: RaceDetail; cur: string; setSel: (k: string) => void; map?: ReactNode }) {
   const pts = segPoints(detail.conditions.distance, detail.checkpoints);
-  const [sel, setSel] = useState(pts[0].k);
-  const cur = pts.some((x) => x.k === sel) ? sel : pts[0].k;
   const i = pts.findIndex((x) => x.k === cur), prev = i > 0 ? pts[i - 1].k : null;
   const ordAt = (e: Entry, k: string) => (k === "FIN" ? e.finishPos : (e.passOrder[k] ?? null));
   // 순위를 알 수 없는 말(출전취소·주행중지 등)은 그 지점에서 뺀다
@@ -126,9 +114,8 @@ function SegSection({ detail, meet }: { detail: RaceDetail; meet: MeetId }) {
     .flatMap((e) => { const o = ordAt(e, cur); return o == null ? [] : [{ e, o }]; })
     .sort((a, b) => a.o - b.o || a.e.chulNo - b.e.chulNo);
   return (
-    <div className="rd-segbox">
-      <div className="rd-segmap"><TrackMap detail={detail} meet={meet} sel={cur} onSelect={setSel} /></div>
-      <p className="rd-hint">지점을 누르면 그 지점을 지날 때의 순위를 볼 수 있어요.</p>
+    <>
+      {map}
       <div className="rd-segchips" role="tablist" aria-label="구간">
         {pts.map((x) => (
           <button type="button" key={x.k} className="rd-pill" aria-pressed={x.k === cur} onClick={() => setSel(x.k)}>{x.n}</button>
@@ -147,7 +134,7 @@ function SegSection({ detail, meet }: { detail: RaceDetail; meet: MeetId }) {
           );
         })}
       </ol>
-    </div>
+    </>
   );
 }
 
@@ -192,182 +179,149 @@ function OddsSection({ detail }: { detail: RaceDetail }) {
   );
 }
 
-function RaceView({ detail, meet, result, onResult, sub, onSub }: {
-  detail: RaceDetail; meet: MeetId; result: boolean; onResult: (v: boolean) => void; sub: SubTab; onSub: (s: SubTab) => void;
-}) {
-  const [openHorse, setOpenHorse] = useState<number | null>(null);
+function RaceView({ detail, meet }: { detail: RaceDetail; meet: MeetId }) {
+  const [sel, setSel] = useState("");
   const c = detail.conditions, entries = detail.entries;
   const starters = entries.filter((e) => !NON_STARTER.has(e.status));
   const hasResult = entries.some((e) => e.finishPos != null);
-  const showResult = result && hasResult;
   const byOrd = [...entries].sort((a, b) => (a.finishPos ?? 999) - (b.finishPos ?? 999) || a.chulNo - b.chulNo);
-  const podium = byOrd.filter((e) => e.finishPos != null && e.finishPos <= 3).slice(0, 3);
-  const subs: [SubTab, string][] = [
-    ["rank", "순위"],
-    ["seg", "구간별 순위"],
-    ...(detail.oddsPools.length ? [["odds", "배당률"] as [SubTab, string]] : []),
-  ];
-  const curSub: SubTab = subs.some(([k]) => k === sub) ? sub : "rank";
-  const rows = showResult ? byOrd : entries;
+  const rows = hasResult ? byOrd : entries;
+  const hasSeg = detail.checkpoints.length > 0;
+  const segPts = segPoints(c.distance, detail.checkpoints);
+  const curSeg = segPts.some((x) => x.k === sel) ? sel : (segPts[0]?.k ?? "");
   // 모든 말이 같은 값이거나 값이 없는 칸은 비교할 정보가 없으니 숨긴다
-  const showBody = entries.some((e) => e.bodyWeightKg != null);
+  const showTime = hasResult && entries.some((e) => e.finishTime);
+  const showMargin = hasResult && entries.some((e) => e.margin);
+  const showWin = entries.some((e) => e.winOdds != null);
+  const showPlace = entries.some((e) => e.placeOdds != null);
+  const showSex = entries.some((e) => e.sex);
   const showKg = new Set(entries.map((e) => e.carriedKg)).size > 1;
   const showRating = entries.some((e) => e.rating);
+  const showBody = entries.some((e) => e.bodyWeightKg != null);
+  const oddsCard = hasResult && detail.oddsPools.length > 0 ? (
+    <section className="rd-card2" aria-label="배당률">
+      <h3>배당률</h3>
+      <OddsSection key={detail.raceId} detail={detail} />
+    </section>
+  ) : null;
+  const segCard = hasResult && hasSeg ? (
+    <section className="rd-card2" aria-label="구간별 순위">
+      <h3>구간별 순위</h3>
+      <SegSection
+        key={detail.raceId}
+        detail={detail}
+        cur={curSeg}
+        setSel={setSel}
+        map={(
+          <>
+            <div className="rd-segmap"><TrackMap detail={detail} meet={meet} sel={curSeg} onSelect={setSel} /></div>
+            <p className="rd-hint">지도의 지점이나 아래 버튼을 누르면 그 지점을 지날 때의 순위를 볼 수 있어요.</p>
+          </>
+        )}
+      />
+    </section>
+  ) : null;
+  // 왼쪽은 표, 오른쪽은 구간별 순위(있을 때)와 배당률을 위에서부터 쌓는다
+  const hasSide = Boolean(segCard || oddsCard);
 
   return (
     <div className="rd-layout">
       <div>
-        <div className="rd-head">
-          <div>
+        <section className="rd-summary">
+          <div className="rd-head">
             <h2 id="rdRaceTitle">{MEETS[meet]} {detail.raceNo}경주 · {c.raceName ?? "경주"}</h2>
-            <p>{c.startTime ? `${c.startTime} 출발 · ` : ""}{c.distance}m · {c.grade ?? "등급 미정"} · {starters.length}두 출전</p>
           </div>
-          <div className="rd-seg" role="group" aria-label="보기">
-            <button type="button" aria-pressed={!showResult} onClick={() => onResult(false)}>출전표</button>
-            <button type="button" aria-pressed={showResult} disabled={!hasResult} title={hasResult ? undefined : "아직 결과가 없어요"} onClick={() => onResult(true)}>결과</button>
-          </div>
-        </div>
-
-        {starters.length === 0 && <p className="rd-state">이 경주는 열리지 않았어요 (취소·불성립).</p>}
-
-        {showResult && (
-          <>
-            <div className="rd-podium">
-              {podium.map((e, i) => (
-                <div className={`pd r${i + 1}`} key={e.chulNo}>
-                  <div className="medal" aria-label={`${e.finishPos}착`}>{e.finishPos}</div>
-                  <div className="tx">
-                    <b>{e.horseName}</b>
-                    <span className="num">{e.chulNo}번 · {e.finishTime ?? "-"}</span>
-                    {e.winOdds != null && <span>단승 {e.winOdds}배</span>}
-                  </div>
-                </div>
-              ))}
-            </div>
-            {subs.length > 1 && (
-              <div className="rd-stabs" role="tablist" aria-label="결과 보기">
-                {subs.map(([k, l]) => (
-                  <button type="button" role="tab" key={k} aria-selected={curSub === k} onClick={() => onSub(k)}>{l}</button>
-                ))}
-              </div>
-            )}
-          </>
-        )}
-
-        {(!showResult || curSub === "rank") && (
-          <div className={`rd-list ${showResult ? "rk3" : "ent"}`}>
-            {showResult && (
-              <div className="rd-rhead" aria-hidden="true">
-                <span>착순</span><span>마번</span><span>마명</span><span />
-              </div>
-            )}
-            {!showResult && (
-              <div className="rd-ehead" aria-hidden="true">
-                <span className="g">번호</span><span className="w">마명 · 기수 · 조교사</span>
-                {showBody && <span className="c bw">마체중</span>}
-                {showKg && <span className="c kg">부담중량</span>}
-                {showRating && <span className="c rt">레이팅</span>}
-              </div>
-            )}
-            {rows.map((e) => {
-              const out = e.status !== "FINISHED" && e.status !== "ENTERED";
-              if (!showResult) {
-                const d = e.bodyWeightDelta;
-                return (
-                  <div key={e.chulNo} className={`rd-erow${out ? " out" : ""}`}>
-                    <span className="gate num" title="출주번호">{e.chulNo}</span>
-                    <span className="who">
-                      <b>{e.horseName}{out && <span className="tagx">{e.statusName}</span>}</b>
-                      <small>
-                        <span>{e.jockey ?? "-"}</span><i aria-hidden="true" /><span>{e.trainer ?? "-"}</span>
-                        {e.sex && <><i aria-hidden="true" /><span className="dim">{e.sex}{e.age != null && ` ${e.age}세`}</span></>}
-                        {e.equipment && <><i aria-hidden="true" /><span className="dim">{e.equipment}</span></>}
-                      </small>
-                    </span>
-                    {showBody && (
-                      <span className="c bw num">
-                        {e.bodyWeightKg ?? "-"}
-                        {d != null && d !== 0 && <small className={d > 0 ? "pos" : "neg"}>{d > 0 ? `+${d}` : d}</small>}
-                      </span>
-                    )}
-                    {showKg && <span className="c kg num">{e.carriedKg != null ? `${e.carriedKg}kg` : "-"}</span>}
-                    {showRating && <span className="c rt num">{e.rating || "-"}</span>}
-                  </div>
-                );
-              }
-              return (
-                <details
-                  key={e.chulNo}
-                  className={`rd-horse${e.finishPos != null && e.finishPos <= 3 ? ` t${e.finishPos}` : ""}${out ? " out" : ""}`}
-                  open={openHorse === e.chulNo}
-                  onToggle={(ev) => {
-                    const isOpen = (ev.currentTarget as HTMLDetailsElement).open;
-                    if (isOpen) setOpenHorse(e.chulNo);
-                    else if (openHorse === e.chulNo) setOpenHorse(null);
-                  }}
-                >
-                  <summary className="rs">
-                    <b className="rk num">{e.finishPos ?? "-"}</b>
-                    <span className="gate num" title="출주번호">{e.chulNo}</span>
-                    <span className="nm">{e.horseName}{e.finishPos === 1 && <span className="tagr">우승</span>}{out && <span className="tagx">{e.statusName}</span>}</span>
-                    <Chevron />
-                  </summary>
-                  <dl className="rd-more">
-                    <div><dt>성별 · 나이</dt><dd>{e.sex ?? "-"}{e.age != null && ` ${e.age}세`}</dd></div>
-                    <div><dt>부담중량</dt><dd>{e.carriedKg != null ? `${e.carriedKg}kg` : "-"}</dd></div>
-                    <div><dt>기수</dt><dd>{e.jockey ?? "-"}</dd></div>
-                    <div><dt>기록</dt><dd className="num">{e.finishTime ?? "-"}</dd></div>
-                    <div><dt>도착차</dt><dd>{e.finishPos === 1 ? "-" : marginText(e.margin)}</dd></div>
-                    <div><dt>단승 · 연승</dt><dd className="num">{e.winOdds != null ? `${e.winOdds}배` : "-"} · {e.placeOdds != null ? `${e.placeOdds}배` : "-"}</dd></div>
-                  </dl>
-                </details>
-              );
-            })}
-          </div>
-        )}
-
-        {showResult && curSub === "seg" && (
-          detail.checkpoints.length > 0
-            ? <SegSection key={detail.raceId} detail={detail} meet={meet} />
-            : <p className="rd-state">현재 제공되지 않는 데이터입니다.</p>
-        )}
-        {showResult && curSub === "odds" && <OddsSection key={detail.raceId} detail={detail} />}
-      </div>
-
-      <aside className="rd-side">
-        <div className="rd-box">
-          <h3>경주 조건</h3>
-          <dl className="rd-facts">
+          <dl className="rd-info">
             {[
-              ["거리", `${c.distance.toLocaleString()}m`],
-              ["등급", c.grade ?? "-"],
-              ["출전", `${starters.length}두`],
-              ["연령", c.ageCond ?? "-"],
-              ["산지", c.originCond ? (ORIGIN[c.originCond] ?? c.originCond) : "-"],
-              ["부담", c.weightRule ?? "-"],
-              ["1착 상금", c.prize1st != null ? wonMan(c.prize1st) : "-"],
               ["출발", c.startTime ?? "-"],
+              ["거리", `${c.distance.toLocaleString()}m`],
+              ["등급", c.grade ?? "등급 미정"],
+              ["출전", `${starters.length}두`],
             ].map(([k, v]) => (
               <div key={k}><dt>{k}</dt><dd>{v}</dd></div>
             ))}
           </dl>
-        </div>
-        <div className="rd-box">
-          <h3>주로 상태</h3>
-          <div className="rd-track">
-            <span className="big" aria-hidden="true">{c.weather ? (WEATHER_ICON[c.weather] ?? "") : ""}</span>
-            <div>
-              <b>{c.trackState ?? "주로 정보 없음"}{c.waterPct != null && ` · 함수율 ${c.waterPct}%`}</b>
-              <span>{c.weather ?? "날씨 정보 없음"}</span>
+          <ul className="rd-meta">
+            {[
+              ["연령", c.ageCond ?? "-"],
+              ["산지", c.originCond ? (ORIGIN[c.originCond] ?? c.originCond) : "-"],
+              ["부담", c.weightRule ?? "-"],
+              ["1착 상금", c.prize1st != null ? wonMan(c.prize1st) : "-"],
+              ["주로", c.trackState ? `${c.trackState}${c.waterPct != null ? ` · 함수율 ${c.waterPct}%` : ""}` : "-"],
+              ["날씨", c.weather ? `${WEATHER_ICON[c.weather] ?? ""} ${c.weather}`.trim() : "-"],
+            ].map(([k, v]) => (
+              <li key={k}><span>{k}</span>{v}</li>
+            ))}
+          </ul>
+        </section>
+
+        {starters.length === 0 && <p className="rd-state">이 경주는 열리지 않았어요 (취소·불성립).</p>}
+
+        <div className={hasSide ? "rd-rgrid" : undefined}>
+          <div className="rd-rcol">
+          <div className="rd-tbl">
+              <table>
+                <thead>
+                  <tr>
+                    {hasResult && <th className="rk">착순</th>}
+                    <th className="g">마번</th>
+                    <th className="w">마명 · 기수 · 조교사</th>
+                    {showTime && <th className="n">기록</th>}
+                    {showMargin && <th className="n opt">도착차</th>}
+                    {showWin && <th className="n">단승</th>}
+                    {showPlace && <th className="n opt">연승</th>}
+                    {showSex && <th className="opt">성별·나이</th>}
+                    {showKg && <th className="n opt">부담중량</th>}
+                    {showRating && <th className="n opt">레이팅</th>}
+                    {showBody && <th className="n">마체중</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((e) => {
+                    const out = e.status !== "FINISHED" && e.status !== "ENTERED";
+                    const top = hasResult && e.finishPos != null && e.finishPos <= 3 ? `t${e.finishPos}` : "";
+                    const d = e.bodyWeightDelta;
+                    return (
+                      <tr key={e.chulNo} className={[top, out ? "out" : ""].filter(Boolean).join(" ") || undefined}>
+                        {hasResult && <td className="rk num">{e.finishPos ?? "-"}</td>}
+                        <td className="g"><span className="gate num" title="출주번호">{e.chulNo}</span></td>
+                        <td className="w">
+                          <b>{e.horseName}{e.finishPos === 1 && <span className="tagr">우승</span>}{out && <span className="tagx">{e.statusName}</span>}</b>
+                          <small>
+                            <span>{e.jockey ?? "-"}</span><i aria-hidden="true" /><span>{e.trainer ?? "-"}</span>
+                            {e.equipment && <><i aria-hidden="true" /><span className="dim">{e.equipment}</span></>}
+                          </small>
+                        </td>
+                        {showTime && <td className="n num">{e.finishTime ?? "-"}</td>}
+                        {showMargin && <td className="n opt">{e.finishPos === 1 ? "-" : marginText(e.margin)}</td>}
+                        {showWin && <td className="n num">{e.winOdds ?? "-"}</td>}
+                        {showPlace && <td className="n num opt">{e.placeOdds ?? "-"}</td>}
+                        {showSex && <td className="sa opt">{e.sex ?? "-"}{e.age != null && ` ${e.age}세`}</td>}
+                        {showKg && <td className="n num opt">{e.carriedKg != null ? `${e.carriedKg}kg` : "-"}</td>}
+                        {showRating && <td className="n num opt">{e.rating || "-"}</td>}
+                        {showBody && (
+                          <td className="n num">
+                            {e.bodyWeightKg ?? "-"}
+                            {d != null && d !== 0 && <small className={d > 0 ? "pos" : "neg"}>{d > 0 ? `+${d}` : d}</small>}
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           </div>
+          {hasSide && <div className="rd-rcol">{segCard}{oddsCard}</div>}
         </div>
+
+        {hasResult && !hasSeg && <p className="rd-src-note">이 경주는 구간별 순위와 경주로 지도 데이터가 아직 제공되지 않아요.</p>}
         <p className="rd-src-note">
-          {showResult
+          {hasResult
             ? "출처: 출전표, 경주로정보, 경주별 상세성적표, 확정배당율종합 (한국마사회)"
-            : hasResult ? "출처: 출전표, 경주로정보 (한국마사회) · 결과는 숨겨져 있어요" : "출처: 출전표, 경주로정보 (한국마사회)"}
+            : "출처: 출전표, 경주로정보 (한국마사회)"}
         </p>
-      </aside>
+      </div>
     </div>
   );
 }
@@ -376,8 +330,6 @@ export default function RaceTab() {
   const [meet, setMeet] = useState<MeetId>(1);
   const [pref, setPref] = useState<string | null>(null); // 사용자가 고른 날짜. 그 경마장에 경주가 없으면 가까운 경주일로 보정한다
   const [no, setNo] = useState<number | null>(null);
-  const [result, setResult] = useState(false);
-  const [sub, setSub] = useState<SubTab>("rank");
   const [calOpen, setCalOpen] = useState(false);
   const calWrapRef = useRef<HTMLDivElement>(null);
 
@@ -409,6 +361,8 @@ export default function RaceTab() {
 
   return (
     <section className="rd-page" aria-labelledby="rdRaceTitle">
+      <div className="rd-filter">
+      <div className="rd-ftop">
       <div className="rd-mtabs m3" role="tablist" aria-label="경마장">
         {MEET_IDS.map((m) => (
           <button type="button" role="tab" key={m} aria-selected={m === meet}
@@ -440,6 +394,7 @@ export default function RaceTab() {
           )}
         </div>
       )}
+      </div>
 
       {races && races.length > 0 && (
         <div className="rd-rtabs" role="tablist" aria-label="경주 번호">
@@ -450,6 +405,7 @@ export default function RaceTab() {
           ))}
         </div>
       )}
+      </div>
 
       {failed && (
         <div className="rd-state" role="alert">
@@ -463,7 +419,7 @@ export default function RaceTab() {
 
       {detail && (
         <div className={detailApi.stale || listApi.stale ? "rd-stale" : undefined}>
-        <RaceView key={detail.raceId} detail={detail} meet={meet} result={result} onResult={setResult} sub={sub} onSub={setSub} />
+        <RaceView key={detail.raceId} detail={detail} meet={meet} />
         </div>
       )}
     </section>

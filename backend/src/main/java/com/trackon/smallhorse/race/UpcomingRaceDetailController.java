@@ -11,7 +11,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.trackon.smallhorse.race.RaceDtos.RaceDetail;
+import com.trackon.smallhorse.racedata.dto.RaceDtos.RaceDetail;
+import com.trackon.smallhorse.racedata.service.RaceService;
 
 /** Upcoming betting detail extension. Keeps the shared race-data API response untouched. */
 @RestController

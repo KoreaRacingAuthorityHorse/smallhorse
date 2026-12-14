@@ -58,7 +58,9 @@ public class SecurityConfig {
                 .requestMatchers("/error").permitAll()
                 .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
                 // 경주 데이터 조회(공공데이터)는 로그인 없이 볼 수 있다. 공개 범위를 바꾸려면 여기를 수정.
-                .requestMatchers(HttpMethod.GET, "/api/races", "/api/races/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/races", "/api/races/**",
+                        "/api/jockeys", "/api/jockeys/**", "/api/trainers", "/api/trainers/**",
+                        "/api/horses", "/api/horses/**").permitAll()
                 // 지난 경주 모의베팅: 경주 뽑기·경주 전 정보·통계는 공개, 결과와 내 구매는 로그인(구매자) 필요
                 .requestMatchers(HttpMethod.GET, "/api/past-races/*/reveal", "/api/past-races/purchases/**").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/past-races/**").permitAll()
