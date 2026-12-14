@@ -43,12 +43,16 @@ public class PastRaceRepository {
                 join racing.racecourse c on c.meet_code = r.meet_code
                 where r.is_final and r.status = 'FINISHED' and r.n_starters between 7 and 14
                   and exists (select 1 from racing.race_payout p where p.race_id = r.race_id)
-                  -- 연승 적중 수가 프론트 규칙(실제 출주 7두 이하면 2위까지)과 다른 경주(발매 후 취소 등)는 뺀다
+                  -- 연승은 7두 이하면 2위까지, 8두 이상이면 3위까지. 두수는 마사회가 발매 두수(출전취소만 뺌)나
+                  -- 실제 출주 두수(경주제외·출발제외도 뺌) 중 하나로 정하므로 둘 중 하나와 맞으면 낸다.
                   and (select count(*) from racing.race_payout p where p.race_id = r.race_id and p.pool_code = 'PLACE')
-                      = case when (select count(*) from racing.race_entry e
-                                   where e.race_id = r.race_id
-                                     and e.status_code not in ('SCRATCHED', 'EXCLUDED', 'START_EXCLUDED')) <= 7
-                             then 2 else 3 end
+                      in (case when (select count(*) from racing.race_entry e
+                                     where e.race_id = r.race_id
+                                       and e.status_code not in ('SCRATCHED', 'EXCLUDED', 'START_EXCLUDED')) <= 7
+                               then 2 else 3 end,
+                          case when (select count(*) from racing.race_entry e
+                                     where e.race_id = r.race_id and e.status_code <> 'SCRATCHED') <= 7
+                               then 2 else 3 end)
                   and not exists (
                     select 1 from racing.race_entry e
                     where e.race_id = r.race_id

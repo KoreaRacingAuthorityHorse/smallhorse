@@ -61,8 +61,9 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/races", "/api/races/**",
                         "/api/jockeys", "/api/jockeys/**", "/api/trainers", "/api/trainers/**",
                         "/api/horses", "/api/horses/**").permitAll()
-                // 지난 경주 모의베팅: 비로그인 체험용 (포인트·구매 기록은 아직 프론트 localStorage)
-                .requestMatchers("/api/past-races/**").permitAll()
+                // 지난 경주 모의베팅: 경주 뽑기·경주 전 정보·통계는 공개, 결과와 내 구매는 로그인(구매자) 필요
+                .requestMatchers(HttpMethod.GET, "/api/past-races/*/reveal", "/api/past-races/purchases/**").authenticated()
+                .requestMatchers(HttpMethod.GET, "/api/past-races/**").permitAll()
                 // 가입 전(로그인 JWT 없음)에 쓰는 API. signup-info·signup 은 컨트롤러가 가입용 임시 쿠키를 직접 검증한다.
                 .requestMatchers(HttpMethod.GET, "/api/users/signup-info", "/api/users/nickname-check").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/users/signup").permitAll()
@@ -121,10 +122,16 @@ public class SecurityConfig {
     // ---- JWT (HS256). MSA로 분리 시 RS256(공개키 검증)으로 교체 권장 ----
 
     @Bean
-    SecretKey jwtSecretKey(@Value("${app.jwt.secret}") String secret) {
+    SecretKey jwtSecretKey(@Value("${app.jwt.secret}") String secret,
+                           @Value("${app.jwt.cookie-secure:false}") boolean cookieSecure) {
         byte[] bytes = secret.getBytes(StandardCharsets.UTF_8);
         if (bytes.length < 32) {
             throw new IllegalStateException("app.jwt.secret 은 32바이트 이상이어야 합니다.");
+        }
+        // application.yaml 의 개발용 기본값은 저장소에 공개돼 있어 누구나 토큰을 만들 수 있다.
+        // https 배포(쿠키 secure)에서는 SMALLHORSE_JWT_SECRET 을 반드시 따로 주도록 시작을 막는다.
+        if (cookieSecure && secret.startsWith("dev-only-")) {
+            throw new IllegalStateException("배포 환경에서는 SMALLHORSE_JWT_SECRET 환경변수로 비밀값을 설정해야 합니다.");
         }
         return new SecretKeySpec(bytes, "HmacSHA256");
     }

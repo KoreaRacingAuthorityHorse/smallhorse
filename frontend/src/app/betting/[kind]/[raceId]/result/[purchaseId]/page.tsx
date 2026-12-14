@@ -4,12 +4,13 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import AppHeader from "@/components/AppHeader";
 import PodiumModal from "@/components/past-race/PodiumModal";
+import PastSteps from "@/components/past-race/PastSteps";
 import LiveRace from "@/components/past-race/LiveRace";
 import { saddleStyle } from "@/components/past-race/saddle";
-import { readPurchaseSnapshot, savePurchaseSettlement, type StoredPurchaseSnapshot } from "@/lib/demoPurchase";
-import { settleAndCreditPurchase, type PurchaseSettlement } from "@/lib/past-race/settle-purchase";
+import type { PurchaseSettlement, SettledPurchaseGroup, SettledPurchaseLine } from "@/lib/past-race/settle-purchase";
+import type { PastPurchase } from "@/lib/past-race/service";
 import type { BlindRace, LearningStats, RaceReveal } from "@/lib/past-race/types";
-import type { BetPurchase } from "@/types/racing";
+import type { BetPurchase, PurchaseLine } from "@/types/racing";
 import { getBetTypeMeta } from "@/lib/betting";
 import { groupTicketLines } from "@/lib/ticket-groups";
 import { createServerPurchase, PurchaseApiError } from "@/lib/purchase-api";
@@ -22,12 +23,48 @@ import "../../../../../races/[id]/racing.css";
 type Settled = Extract<PurchaseSettlement, { status: "settled" }>;
 type RaceHeaderInfo = { venueName: string; raceDate: string; raceNo: number; distance?: number; className?: string; startTime?: string };
 type ViewState = { status: "loading" } | { status: "missing"; message: string; source: "server" | "browser" } | { status: "pending"; purchase: BetPurchase; raceInfo: RaceHeaderInfo; entries: Map<number, { horseName: string; jockeyName: string; bodyWeight?: number | null; bodyWeightDelta?: number | null }> } |
-  { status: "settled"; purchase: BetPurchase; reveal: RaceReveal; race: BlindRace; settlement: Settled; stats: LearningStats | null } |
+  { status: "settled"; purchase: BetPurchase; reveal: RaceReveal; race: BlindRace; settlement: Settled; stats: LearningStats | null; balance?: number } |
   { status: "unavailable"; purchase: BetPurchase; reasons: string[] };
 
 const formatPoints = (amount: number) => amount.toLocaleString("ko-KR");
 const signed = (amount: number) => `${amount > 0 ? "+" : amount < 0 ? "−" : ""}${formatPoints(Math.abs(amount))}P`;
 const OUTCOME_LABEL = { hit: "적중", miss: "미적중", refund: "환불" } as const;
+
+/** 서버 지난 경주 구매 → 화면에서 쓰는 구매 모양 */
+function pastPurchaseToBetPurchase(saved: PastPurchase): BetPurchase {
+  const lines: PurchaseLine[] = saved.tickets.map((t) => ({
+    lineId: String(t.ticketId), ticketId: String(t.ticketId), slotId: t.slotId, slotOrder: t.slotOrder,
+    betType: t.betType as PurchaseLine["betType"], unitStake: t.stake,
+    selections: t.picks.map((horseNo, i) => ({ horseNo, position: t.pool === "쌍승" || t.pool === "삼쌍승" ? i + 1 : undefined })),
+    raceId: saved.raceId, raceKind: "pastBlind", slipItemId: String(t.slotId),
+    mode: t.mode === "COMBINATION" ? "combination" : "individual", groupId: t.mode === "COMBINATION" ? String(t.slotId) : null,
+  }));
+  return { id: saved.purchaseId, raceId: saved.raceId, raceKind: "pastBlind",
+    mode: new Set(lines.map((l) => l.mode)).size > 1 ? "mixed" : lines[0]?.mode ?? "individual",
+    combinations: lines, lines, totalStake: saved.totalStake, confirmedAt: saved.confirmedAt };
+}
+
+/** 서버가 마권별로 정산한 결과 → 결과 화면이 쓰는 정산 모양 */
+function pastPurchaseToSettlement(saved: PastPurchase): Settled {
+  const lines: SettledPurchaseLine[] = saved.tickets.map((t) => {
+    const outcome = t.outcome.toLowerCase() as "hit" | "miss" | "refund";
+    return { lineId: String(t.ticketId), slipItemId: String(t.slotId), groupId: t.mode === "COMBINATION" ? String(t.slotId) : null,
+      mode: t.mode === "COMBINATION" ? "combination" : "individual",
+      bet: { pool: t.pool, picks: t.picks, stake: t.stake },
+      reward: { outcome, stake: t.stake, returnAmount: t.returnAmount, netChange: t.returnAmount - t.stake } };
+  });
+  const groups = new Map<string | null, SettledPurchaseGroup>();
+  for (const line of lines) {
+    const g = groups.get(line.groupId) ?? { groupId: line.groupId, lineIds: [], totalStake: 0, totalReturn: 0, netChange: 0 };
+    g.lineIds.push(line.lineId);
+    g.totalStake += line.reward.stake;
+    g.totalReturn += line.reward.returnAmount;
+    g.netChange += line.reward.netChange;
+    groups.set(line.groupId, g);
+  }
+  return { status: "settled", purchaseId: saved.purchaseId, raceKind: "pastBlind", lines, groups: [...groups.values()],
+    totalStake: saved.totalStake, totalReturn: saved.totalReturn, netChange: saved.netChange };
+}
 const ORDERED_POOLS = new Set(["쌍승", "삼쌍승"]);
 
 export default function PurchaseResultPage({ params }: { params: Promise<{ kind: string; raceId: string; purchaseId: string }> }) {
@@ -51,7 +88,30 @@ export default function PurchaseResultPage({ params }: { params: Promise<{ kind:
           if (pending?.id === purchaseId && active) setRetryRequest(pending);
         }
         if (kind !== "upcoming" && kind !== "pastBlind") { if (active) setView({ status: "missing", source: "server", message: "지원하지 않는 구매 유형입니다." }); return; }
-        let snapshot: StoredPurchaseSnapshot | null = null;
+        if (kind === "pastBlind") {
+          // 지난 경주는 구매할 때 서버에서 정산까지 끝난다. 결과는 구매한 본인만 볼 수 있다.
+          const { getBlindRaceById, getPastPurchase, getLearningStats, PastRaceApiError } = await import("@/lib/past-race/service");
+          let saved;
+          try {
+            saved = await getPastPurchase(purchaseId);
+          } catch (error) {
+            if (active) setView({ status: "missing", source: "server", message: error instanceof PastRaceApiError && error.status === 401
+              ? "로그인하면 내 구매 결과를 볼 수 있어요."
+              : "서버에서 구매 기록을 불러오지 못했습니다." });
+            return;
+          }
+          if (!saved || saved.raceId !== raceId) {
+            if (active) setView({ status: "missing", source: "server", message: "이 계정의 구매 기록에서 찾지 못했습니다." });
+            return;
+          }
+          const [race, stats] = await Promise.all([getBlindRaceById(raceId), getLearningStats().catch(() => null)]);
+          if (!race) {
+            if (active) setView({ status: "unavailable", purchase: pastPurchaseToBetPurchase(saved), reasons: ["경주 정보를 찾을 수 없습니다."] });
+            return;
+          }
+          if (active) setView({ status: "settled", purchase: pastPurchaseToBetPurchase(saved), reveal: saved.reveal, race, settlement: pastPurchaseToSettlement(saved), stats, balance: saved.balance });
+          return;
+        }
         let purchase: BetPurchase | undefined;
         let upcomingFallbackRace: RaceHeaderInfo | null = null;
         if (kind === "upcoming") {
@@ -71,19 +131,12 @@ export default function PurchaseResultPage({ params }: { params: Promise<{ kind:
           const lines = saved.combinations.map((line) => ({ ...line, selections: line.selections.map(({ horseNo, position, horseName, jockeyName, bodyWeightKg, bodyWeightDelta }) => ({ horseNo, position: position ?? undefined, horseName, jockeyName, bodyWeightKg, bodyWeightDelta })),
             raceId: String(saved.raceId), raceKind: "upcoming" as const, slipItemId: line.ticketId, mode: line.mode === "COMBINATION" ? "combination" as const : "individual" as const, groupId: line.mode === "COMBINATION" ? String(line.slotId) : null }));
           purchase = { id: saved.id, raceId: String(saved.raceId), raceKind: "upcoming", mode: new Set(lines.map((line) => line.mode)).size > 1 ? "mixed" : lines[0]?.mode ?? "individual", combinations: lines, lines, totalStake: saved.totalStake, confirmedAt: saved.confirmedAt, resultStatus: "pending" };
-        } else {
-          snapshot = readPurchaseSnapshot(purchaseId) as StoredPurchaseSnapshot | null;
-          purchase = snapshot?.purchase;
-          if (!purchase) {
-            if (active) setView({ status: "missing", source: "browser", message: "구매 스냅샷이 없거나 손상되었습니다. 포인트를 다시 차감하거나 정산하지 않았습니다." });
-            return;
-          }
         }
         if (!purchase || purchase.raceId !== raceId || purchase.raceKind !== kind) {
           if (active) setView({ status: "missing", source: kind === "upcoming" ? "server" : "browser", message: "구매 기록이 없거나 경주 정보와 일치하지 않습니다." });
           return;
         }
-        if (kind === "upcoming") {
+        {
           // The saved purchase is the source of truth for the receipt. Race entries
           // only add horse and jockey labels, so their API may fail independently.
           const trackLabels: Record<string, string> = { SEOUL: "서울", BUSAN: "부산경남", JEJU: "제주" };
@@ -104,29 +157,7 @@ export default function PurchaseResultPage({ params }: { params: Promise<{ kind:
               entries: new Map<number, { horseName: string; jockeyName: string; bodyWeight?: number | null; bodyWeightDelta?: number | null }>(),
             }));
           if (active) setView({ status: "pending", purchase, raceInfo: detailResult.raceInfo, entries: detailResult.entries });
-          return;
         }
-        const { getBlindRaceById, getRevealById, getLearningStats } = await import("@/lib/past-race/service");
-        const [reveal, race, stats] = await Promise.all([
-          getRevealById(raceId),
-          getBlindRaceById(raceId),
-          getLearningStats().catch(() => null),
-        ]);
-        if (!reveal || !race) {
-          if (active) setView({ status: "unavailable", purchase, reasons: ["확정 결과 자료를 찾을 수 없습니다."] });
-          return;
-        }
-        let settlement = snapshot?.settlement;
-        if (!settlement || settlement.status !== "settled" || settlement.purchaseId !== purchaseId) {
-          const result = settleAndCreditPurchase(purchase, reveal, `result:${raceId}`, localStorage);
-          if (result.settlement.status !== "settled") {
-            if (active) setView({ status: "unavailable", purchase, reasons: result.settlement.reasons });
-            return;
-          }
-          settlement = result.settlement;
-          savePurchaseSettlement(purchaseId, settlement);
-        }
-        if (active) setView({ status: "settled", purchase, reveal, race, settlement, stats });
       } catch {
         if (active) setView({ status: "missing", source: "server", message: "구매 기록을 불러오는 중 서버 응답을 처리하지 못했습니다." });
       }
@@ -134,6 +165,12 @@ export default function PurchaseResultPage({ params }: { params: Promise<{ kind:
     void restore();
     return () => { active = false; };
   }, [params, user]);
+
+  // 서버가 정산한 뒤의 잔액을 헤더 포인트에 반영한다(같은 값이면 다시 바꾸지 않는다)
+  const settledBalance = view.status === "settled" ? view.balance : undefined;
+  useEffect(() => {
+    if (settledBalance != null && user && user.pointBalance !== settledBalance) updateBalance(settledBalance);
+  }, [settledBalance, user, updateBalance]);
 
   async function retryPendingPurchase() {
     if (!retryRequest || !user || retrying) return;
@@ -279,14 +316,13 @@ function SettledResult({ purchaseId, reveal, race, settlement, stats }: { purcha
     onClose={phase === "live" ? showResult : () => setPodiumOpen(false)} onReplay={replay} />;
 
   if (phase === "live") {
-    return <>
-      <LiveRace key={liveKey} reveal={reveal} race={race} bets={settlement.lines.map((l) => l.bet)} myPicks={myPicks}
-        onFinish={onLiveFinish} onSkip={showResult} />
-      {podium}
-    </>;
+    // 시상식 팝업은 경주 중 화면 안에 넣는다. 화면 밖 페이지는 경주 중에 inert라 거기 두면 눌리지 않는다.
+    return <LiveRace key={liveKey} reveal={reveal} race={race} bets={settlement.lines.map((l) => l.bet)} myPicks={myPicks}
+      onFinish={onLiveFinish} onSkip={showResult}>{podium}</LiveRace>;
   }
 
   return <>
+    <PastSteps current={3} />
     <section className={styles.verdict} aria-labelledby="purchase-result-title">
       <div className={styles.verdictMain}>
         <p className={styles.raceLine}><span className={styles.revealTag}>공개</span>{reveal.date.replaceAll("-", ".")} {race.meet} {reveal.raceNo}경주 · {reveal.raceName}</p>

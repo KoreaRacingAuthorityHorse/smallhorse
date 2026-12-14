@@ -1,7 +1,10 @@
-# TRACK:ON ERD (경주 데이터)
+# TRACK:ON ERD
 
-범위: 경주 도메인(`racing` 스키마). 사용자·포인트·구매·정산(서비스 도메인)은 로그인·정책이 정해진 뒤 추가한다.
-DDL은 `db/init/01_schema.sql`, 실행 방법은 `db/README.md`에 있다. 기능별 데이터는 `docs/feature-list.md`, 원천 API는 `docs/kra-api-plan.md` 참고.
+범위: `racing` 스키마 전체. 두 부분으로 나뉜다.
+- **경주 데이터**: 마사회 공공데이터. DDL `db/init/01_schema.sql`, 시드로만 바뀐다.
+- **서비스 데이터**: 유저·포인트·구매. 백엔드 Flyway(`backend/src/main/resources/db/migration` V1~V3)가 만들고, 앱이 쓴다.
+
+실행 방법은 `db/README.md`, 개발 DB 초기화는 `docs/flyway-development-db.md`에 있다. ERD클라우드 가져오기용 DDL은 `docs/erd/erdcloud.sql`. 기능별 데이터는 `docs/feature-list.md`, 원천 API는 `docs/kra-api-plan.md` 참고.
 
 ![ERD](erd.png)
 
@@ -27,6 +30,15 @@ erDiagram
   bet_pool ||--o{ race_odds : "승식"
   horse ||--o{ horse_rating_history : "레이팅 이력"
   horse ||--o{ horse_treatment : "진료"
+  users ||--o{ bet_purchase : "구매"
+  users ||--o{ point_ledger : "포인트 내역"
+  bet_purchase |o--o{ point_ledger : "구매·지급"
+  race ||--o{ bet_purchase : "대상 경주"
+  bet_purchase ||--|{ bet_purchase_slot : "묶음"
+  bet_purchase_slot ||--|{ bet_ticket : "마권"
+  bet_pool ||--o{ bet_ticket : "승식"
+  bet_ticket ||--|{ bet_ticket_selection : "고른 말"
+  race_entry ||--o{ bet_ticket_selection : "출전마"
 
   racecourse { smallint meet_code PK "1 서울 2 제주 3 부산경남 4 영천" }
   race {
@@ -102,6 +114,52 @@ erDiagram
     text combination PK
     numeric odds
   }
+  users {
+    bigint id PK
+    varchar provider "GOOGLE"
+    varchar provider_id
+    varchar nickname UK
+    bigint point_balance "현재 포인트"
+    timestamptz terms_agreed_at
+  }
+  point_ledger {
+    bigint ledger_id PK
+    bigint user_id FK
+    uuid purchase_id FK
+    bigint delta "구매 -, 지급 +"
+    bigint balance_after
+    text transaction_type "BET_PURCHASE BET_PAYOUT"
+  }
+  bet_purchase {
+    uuid purchase_id PK "클라이언트 생성"
+    bigint user_id FK
+    bigint race_id FK
+    race_kind race_kind "UPCOMING PAST_BLIND"
+    bigint total_stake
+    text status "PENDING SETTLED CANCELLED"
+    varchar request_hash "재시도 판별"
+  }
+  bet_purchase_slot {
+    bigint slot_id PK
+    uuid purchase_id FK
+    int slot_order
+    text mode "INDIVIDUAL COMBINATION"
+  }
+  bet_ticket {
+    bigint ticket_id PK
+    bigint slot_id FK
+    bigint race_id FK
+    text bet_type FK "bet_pool"
+    bigint unit_stake
+    text outcome "HIT MISS REFUND"
+    bigint return_amount
+  }
+  bet_ticket_selection {
+    bigint ticket_id PK,FK
+    smallint chul_no PK "race_entry와 복합 FK"
+    text hr_no
+    smallint position "순서형 승식의 예측 착순"
+  }
 ```
 
 ## 테이블
@@ -127,6 +185,17 @@ erDiagram
 | `horse_treatment` | 진료 1건 | 41,656 (최근 출전마 1,609두) | API141 |
 | `ingest_log` | 원천 API 적재 이력 | 30 | 적재 스크립트 |
 
+서비스 테이블 (Flyway, 시드 없음 · 앱이 채운다)
+
+| 테이블 | 한 행의 의미 | 만드는 곳 |
+|---|---|---|
+| `users` | 유저 1명. 현재 포인트(`point_balance`)를 함께 둔다 | 구글 로그인·회원가입 |
+| `point_ledger` | 포인트 변동 1건 (구매 차감, 적중·환불 지급) | 구매·정산 |
+| `bet_purchase` | 구매 확정 1건 (예정 경주 / 지난 경주) | `POST /api/bet-purchases` |
+| `bet_purchase_slot` | 한 구매 안의 묶음(개별·조합 입력 단위) | 〃 |
+| `bet_ticket` | 마권 1장 (승식·금액, 정산 결과) | 〃, 지난 경주는 구매 즉시 정산 |
+| `bet_ticket_selection` | 마권이 고른 출전마 1두 | 〃 |
+
 시드 데이터: 2023-01-06 ~ 2026-11-22. 확정 경주 9,706개, 예정 경주 22개(시드 생성 시점에 아직 달리지 않은 당일 경주).
 
 ## 설계 결정
@@ -141,17 +210,13 @@ erDiagram
 8. **조회 시점 성적:** 기수·조교사·마주·경주마의 통산·1년 성적은 API 조회 시점 값이라 마스터에 두고 `stats_at`에 수집일을 남긴다. 블라인드 화면에는 경주 시점 값(`entry_career_snapshot`)만 쓴다.
 9. **모든 조합 배당은 따로:** `race_payout`은 적중 조합만(정산용), `race_odds`는 모든 조합(학습용 "이 조합이었다면")이다. `race_odds`는 양이 많아 최근 2개월만 시드에 넣는다.
 10. **새 테이블 최소화:** 경주로 정보(날씨·함수율)는 경주별 값이라 `race`에, 장구·폐출혈은 출전별 값이라 `race_entry`에 컬럼으로 넣었다.
+11. **경주 데이터와 서비스 데이터의 소유 분리:** 같은 `racing` 스키마에 있지만 경주 테이블 20개는 `db/init`(시드)이, 서비스 테이블은 Flyway가 관리한다. 개발 DB 초기화 스크립트(`db/scripts/reset-dev-app-tables.sql`)는 경주 테이블만 남기고 서비스 테이블을 지운다.
+12. **구매는 구매 → 묶음 → 마권 → 고른 말:** 승식은 마권마다(`bet_ticket.bet_type`) 두고, 고른 말은 `race_entry`와 복합 FK로 묶어 다른 경주의 말을 고를 수 없게 했다. 말 이름·기수 이름은 중복 저장하지 않고 `race_entry`에서 읽는다.
+13. **포인트는 잔액 + 내역:** 현재 잔액은 `users.point_balance`, 변동은 모두 `point_ledger`에 남긴다. 구매 차감과 정산 지급이 한 트랜잭션에서 일어나고, 같은 구매에 같은 종류의 기록은 한 번만 생긴다(유일 인덱스).
+14. **정산 결과는 마권에:** `bet_ticket.outcome`(HIT·MISS·REFUND)과 `return_amount`. 지난 경주는 구매 즉시 채우고, 예정 경주는 결과 확정 뒤 채울 자리다.
 
-## 이후 추가할 서비스 도메인 (참고)
+## 아직 없는 것
 
-```mermaid
-erDiagram
-  app_user ||--o{ point_ledger : "포인트 거래"
-  app_user ||--o{ purchase : "구매"
-  purchase ||--|{ purchase_line : "베팅 라인"
-  purchase_line ||--o| settlement : "정산"
-  race ||--o{ purchase : "대상 경주"
-  bet_pool ||--o{ purchase_line : "승식"
-```
-
-구매 라인은 `race.race_id`와 출주번호 목록(조합)을 가리킨다. 경주 쪽 키가 위처럼 고정되어 있어 서비스 테이블을 추가할 때 `racing` 스키마는 바꾸지 않아도 된다.
+- 회원가입 보너스 같은 포인트 지급 규칙(지급 종류는 `point_ledger.transaction_type`에 추가하면 된다)
+- 예정 경주 정산(결과 확정 후 `bet_ticket.outcome` 채우기)
+- 랭킹

@@ -1,4 +1,4 @@
--- TRACK:ON 경주 데이터 ERD (ERDCloud 가져오기용, PostgreSQL 문법)
+-- TRACK:ON ERD (ERDCloud 가져오기용, PostgreSQL 문법) · 경주 데이터 + 서비스(유저·포인트·구매)
 -- DB 이미지(db/init/01_schema.sql)와 같은 테이블·컬럼·관계. 스키마 이름, 생성 컬럼, CHECK 제약처럼
 -- ERD 도구가 못 읽을 수 있는 부분만 뺐다.
 -- ERDCloud: 새 ERD → 가져오기(Import) → DBMS PostgreSQL → 이 파일 내용 붙여넣기
@@ -646,3 +646,163 @@ COMMENT ON COLUMN ingest_log.params IS '요청조건';
 COMMENT ON COLUMN ingest_log.rows_loaded IS '적재건수';
 COMMENT ON COLUMN ingest_log.loaded_at IS '적재일시';
 COMMENT ON COLUMN ingest_log.note IS '메모';
+
+-- ─────────────────────────────────────────────────────────────
+-- 서비스 도메인: 유저·포인트·구매 (backend Flyway V1~V3 와 같은 구조)
+-- race_kind 는 실제 DB에서 PostgreSQL enum(racing.race_kind)이지만 ERD 도구 호환을 위해 VARCHAR 로 적었다.
+-- ─────────────────────────────────────────────────────────────
+
+CREATE TABLE users (
+  id BIGSERIAL NOT NULL,
+  provider VARCHAR(20) NOT NULL,
+  provider_id VARCHAR(100) NOT NULL,
+  password_hash VARCHAR(100) NULL,
+  email VARCHAR(255) NOT NULL,
+  name VARCHAR(100) NULL,
+  nickname VARCHAR(30) NULL,
+  profile_image_url VARCHAR(500) NULL,
+  role VARCHAR(20) NOT NULL,
+  status VARCHAR(20) NOT NULL,
+  point_balance BIGINT NOT NULL DEFAULT 0,
+  terms_agreed_at TIMESTAMPTZ NULL,
+  last_login_at TIMESTAMPTZ NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (id),
+  CONSTRAINT uk_users_provider_provider_id UNIQUE (provider, provider_id),
+  CONSTRAINT uk_users_nickname UNIQUE (nickname)
+);
+COMMENT ON TABLE users IS '유저';
+
+CREATE TABLE bet_purchase (
+  purchase_id UUID NOT NULL,
+  user_id BIGINT NOT NULL,
+  race_id BIGINT NOT NULL,
+  race_kind VARCHAR(20) NOT NULL,
+  total_stake BIGINT NOT NULL,
+  status VARCHAR(20) NOT NULL,
+  request_hash VARCHAR(64) NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (purchase_id),
+  CONSTRAINT uq_bet_purchase_id_race UNIQUE (purchase_id, race_id)
+);
+COMMENT ON TABLE bet_purchase IS '구매';
+
+CREATE TABLE bet_purchase_slot (
+  slot_id BIGSERIAL NOT NULL,
+  purchase_id UUID NOT NULL,
+  slot_order INT NOT NULL,
+  mode VARCHAR(20) NOT NULL,
+  PRIMARY KEY (slot_id),
+  CONSTRAINT uq_bet_purchase_slot_order UNIQUE (purchase_id, slot_order)
+);
+COMMENT ON TABLE bet_purchase_slot IS '구매묶음';
+
+CREATE TABLE bet_ticket (
+  ticket_id BIGSERIAL NOT NULL,
+  slot_id BIGINT NOT NULL,
+  purchase_id UUID NOT NULL,
+  race_id BIGINT NOT NULL,
+  ticket_order INT NOT NULL,
+  bet_type VARCHAR(20) NOT NULL,
+  unit_stake BIGINT NOT NULL,
+  outcome VARCHAR(10) NULL,
+  return_amount BIGINT NULL,
+  settled_odds NUMERIC(9,1) NULL,
+  settled_at TIMESTAMPTZ NULL,
+  PRIMARY KEY (ticket_id),
+  CONSTRAINT uq_bet_ticket_slot_order UNIQUE (slot_id, ticket_order)
+);
+COMMENT ON TABLE bet_ticket IS '마권';
+
+CREATE TABLE bet_ticket_selection (
+  ticket_id BIGINT NOT NULL,
+  race_id BIGINT NOT NULL,
+  chul_no SMALLINT NOT NULL,
+  hr_no VARCHAR(10) NOT NULL,
+  jk_no VARCHAR(10) NULL,
+  position SMALLINT NULL,
+  PRIMARY KEY (ticket_id, chul_no)
+);
+COMMENT ON TABLE bet_ticket_selection IS '마권선택말';
+
+CREATE TABLE point_ledger (
+  ledger_id BIGSERIAL NOT NULL,
+  user_id BIGINT NOT NULL,
+  purchase_id UUID NULL,
+  delta BIGINT NOT NULL,
+  balance_after BIGINT NOT NULL,
+  transaction_type VARCHAR(30) NOT NULL,
+  reference_type VARCHAR(30) NOT NULL,
+  reference_id VARCHAR(100) NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (ledger_id)
+);
+COMMENT ON TABLE point_ledger IS '포인트내역';
+
+-- 서비스 도메인 관계
+ALTER TABLE bet_purchase ADD CONSTRAINT fk_purchase_user FOREIGN KEY (user_id) REFERENCES users (id);
+ALTER TABLE bet_purchase ADD CONSTRAINT fk_purchase_race FOREIGN KEY (race_id) REFERENCES race (race_id);
+ALTER TABLE bet_purchase_slot ADD CONSTRAINT fk_slot_purchase FOREIGN KEY (purchase_id) REFERENCES bet_purchase (purchase_id);
+ALTER TABLE bet_ticket ADD CONSTRAINT fk_ticket_slot FOREIGN KEY (slot_id) REFERENCES bet_purchase_slot (slot_id);
+ALTER TABLE bet_ticket ADD CONSTRAINT fk_ticket_purchase_race FOREIGN KEY (purchase_id, race_id) REFERENCES bet_purchase (purchase_id, race_id);
+ALTER TABLE bet_ticket ADD CONSTRAINT fk_ticket_pool FOREIGN KEY (bet_type) REFERENCES bet_pool (pool_code);
+ALTER TABLE bet_ticket_selection ADD CONSTRAINT fk_selection_ticket FOREIGN KEY (ticket_id) REFERENCES bet_ticket (ticket_id);
+ALTER TABLE bet_ticket_selection ADD CONSTRAINT fk_selection_entry FOREIGN KEY (race_id, chul_no) REFERENCES race_entry (race_id, chul_no);
+ALTER TABLE point_ledger ADD CONSTRAINT fk_ledger_user FOREIGN KEY (user_id) REFERENCES users (id);
+ALTER TABLE point_ledger ADD CONSTRAINT fk_ledger_purchase FOREIGN KEY (purchase_id) REFERENCES bet_purchase (purchase_id);
+
+-- 서비스 도메인 컬럼 논리 이름
+COMMENT ON COLUMN users.id IS '유저ID';
+COMMENT ON COLUMN users.provider IS '로그인제공자';
+COMMENT ON COLUMN users.provider_id IS '제공자쪽ID';
+COMMENT ON COLUMN users.password_hash IS '비밀번호해시(자체가입)';
+COMMENT ON COLUMN users.email IS '이메일';
+COMMENT ON COLUMN users.name IS '이름';
+COMMENT ON COLUMN users.nickname IS '닉네임';
+COMMENT ON COLUMN users.profile_image_url IS '프로필이미지';
+COMMENT ON COLUMN users.role IS '권한';
+COMMENT ON COLUMN users.status IS '상태';
+COMMENT ON COLUMN users.point_balance IS '현재포인트';
+COMMENT ON COLUMN users.terms_agreed_at IS '약관동의일시';
+COMMENT ON COLUMN users.last_login_at IS '최근로그인';
+COMMENT ON COLUMN users.created_at IS '가입일시';
+COMMENT ON COLUMN users.updated_at IS '수정일시';
+COMMENT ON COLUMN bet_purchase.purchase_id IS '구매ID';
+COMMENT ON COLUMN bet_purchase.user_id IS '유저ID';
+COMMENT ON COLUMN bet_purchase.race_id IS '경주ID';
+COMMENT ON COLUMN bet_purchase.race_kind IS '경주종류(예정/지난경주)';
+COMMENT ON COLUMN bet_purchase.total_stake IS '총구매금액';
+COMMENT ON COLUMN bet_purchase.status IS '구매상태(대기/정산/취소)';
+COMMENT ON COLUMN bet_purchase.request_hash IS '요청해시(재시도판별)';
+COMMENT ON COLUMN bet_purchase.created_at IS '구매일시';
+COMMENT ON COLUMN bet_purchase_slot.slot_id IS '묶음ID';
+COMMENT ON COLUMN bet_purchase_slot.purchase_id IS '구매ID';
+COMMENT ON COLUMN bet_purchase_slot.slot_order IS '묶음순서';
+COMMENT ON COLUMN bet_purchase_slot.mode IS '구매방식(개별/조합)';
+COMMENT ON COLUMN bet_ticket.ticket_id IS '마권ID';
+COMMENT ON COLUMN bet_ticket.slot_id IS '묶음ID';
+COMMENT ON COLUMN bet_ticket.purchase_id IS '구매ID';
+COMMENT ON COLUMN bet_ticket.race_id IS '경주ID';
+COMMENT ON COLUMN bet_ticket.ticket_order IS '마권순서';
+COMMENT ON COLUMN bet_ticket.bet_type IS '승식';
+COMMENT ON COLUMN bet_ticket.unit_stake IS '금액';
+COMMENT ON COLUMN bet_ticket.outcome IS '정산결과(적중/미적중/환불)';
+COMMENT ON COLUMN bet_ticket.return_amount IS '돌려받은포인트';
+COMMENT ON COLUMN bet_ticket.settled_odds IS '적중배당';
+COMMENT ON COLUMN bet_ticket.settled_at IS '정산일시';
+COMMENT ON COLUMN bet_ticket_selection.ticket_id IS '마권ID';
+COMMENT ON COLUMN bet_ticket_selection.race_id IS '경주ID';
+COMMENT ON COLUMN bet_ticket_selection.chul_no IS '출주번호';
+COMMENT ON COLUMN bet_ticket_selection.hr_no IS '마번';
+COMMENT ON COLUMN bet_ticket_selection.jk_no IS '기수번호';
+COMMENT ON COLUMN bet_ticket_selection.position IS '예측착순(순서형승식)';
+COMMENT ON COLUMN point_ledger.ledger_id IS '내역ID';
+COMMENT ON COLUMN point_ledger.user_id IS '유저ID';
+COMMENT ON COLUMN point_ledger.purchase_id IS '구매ID';
+COMMENT ON COLUMN point_ledger.delta IS '변동포인트';
+COMMENT ON COLUMN point_ledger.balance_after IS '변동후잔액';
+COMMENT ON COLUMN point_ledger.transaction_type IS '거래종류(구매/지급)';
+COMMENT ON COLUMN point_ledger.reference_type IS '참조종류';
+COMMENT ON COLUMN point_ledger.reference_id IS '참조ID';
+COMMENT ON COLUMN point_ledger.created_at IS '기록일시';

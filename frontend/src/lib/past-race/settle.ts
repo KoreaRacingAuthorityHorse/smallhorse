@@ -5,12 +5,24 @@ import type { ResultAvailability } from "./types";
 /** 출전취소·경주제외·출발제외된 말이 들어간 베팅은 환불한다. */
 export const REFUND_STATUSES = ["출전취소", "경주제외", "출발제외"];
 
+/**
+ * 연승 적중 범위(2위 또는 3위까지). 7두 이하면 2위, 8두 이상이면 3위까지인데, 두수는 발매 두수(출전취소만 뺌)나
+ * 실제 출주 두수(경주제외·출발제외도 뺌) 중 하나로 정해지므로 배당표의 연승 적중 수가 둘 중 하나와 맞으면 그 값을 쓴다.
+ */
+export function placeDepth(reveal: RaceReveal): number {
+  const ranCount = reveal.entries.filter((entry) => !REFUND_STATUSES.includes(entry.status)).length;
+  const declaredCount = reveal.entries.filter((entry) => entry.status !== "출전취소").length;
+  const depthOf = (count: number) => (count <= 7 ? 2 : 3);
+  const paid = reveal.payouts["연승"]?.length ?? 0;
+  return [depthOf(ranCount), depthOf(declaredCount)].includes(paid) ? paid : depthOf(ranCount);
+}
+
 export function checkResultAvailability(reveal: RaceReveal, pools: readonly Bet["pool"][]): ResultAvailability {
   const reasons: string[] = [];
   const entries = new Map(reveal.entries.map((entry) => [entry.no, entry]));
   if (entries.size !== reveal.entries.length) reasons.push("duplicate entry numbers");
   const placed = reveal.entries.filter((entry) => entry.pos !== null);
-  const starterCount = reveal.entries.filter((entry) => !REFUND_STATUSES.includes(entry.status)).length;
+  const places = placeDepth(reveal);
   const positions = new Set(placed.map((entry) => entry.pos));
   if (positions.size !== placed.length) reasons.push("tied finishing positions are unsupported");
   if (![1, 2, 3].every((position) => positions.has(position))) reasons.push("confirmed first three positions are incomplete");
@@ -22,7 +34,7 @@ export function checkResultAvailability(reveal: RaceReveal, pools: readonly Bet[
       if (picks.length !== poolDef(pool).picks || picks.some((n) => !Number.isInteger(n) || !entries.has(n)) || new Set(picks).size !== picks.length || !Number.isFinite(payout.odds) || payout.odds <= 0) reasons.push(`${pool}: invalid combo ${payout.combo}`);
     }
     const winners = placed.filter((entry) => pool === "연승"
-      ? entry.pos! <= (starterCount <= 7 ? 2 : 3)
+      ? entry.pos! <= places
       : pool === "복연승" ? entry.pos! <= 3 : entry.pos! <= poolDef(pool).picks)
       .map((entry) => entry.no);
     const ordered = poolDef(pool).ordered;

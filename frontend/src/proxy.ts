@@ -10,9 +10,8 @@ export function proxy(request: NextRequest) {
   return NextResponse.next();
 }
 
-// 지난 경주 모의베팅(/challenge/past, /betting/pastBlind/...)은 비로그인 체험으로 열어 둔다.
-// 포인트·구매 기록은 아직 브라우저(localStorage)에만 저장한다. 서버 저장이 생기면 다시 막는다.
 export const config = {
-  // 예정 경주 상세는 공개하고, 개인 구매 결과 화면만 로그인으로 보호한다.
-  matcher: ["/dashboard/:path*", "/betting/upcoming/:raceId/result/:path*"],
+  // 경주 화면(예정 경주 상세, 지난 경주 블라인드 출전표)은 공개하고, 개인 구매 결과 화면만 로그인으로 보호한다.
+  // 구매는 두 경주 모두 서버(계정 포인트)에 저장되므로 구매 버튼에서 로그인을 요구한다.
+  matcher: ["/dashboard/:path*", "/betting/upcoming/:raceId/result/:path*", "/betting/pastBlind/:raceId/result/:path*"],
 };
