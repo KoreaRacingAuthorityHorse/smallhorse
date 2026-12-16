@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { MEET_NAMES, tier } from "../_lib/data";
+import { MEETS, MEET_NAMES, tier, type MeetId } from "../_lib/data";
+import { consumeReturn, goToRace, peekReturn } from "../_lib/raceFocus";
 import { peopleApi, useApi, type Person, type PersonBucket, type PersonDetail, type PersonStat, type PersonType, type RecentRun } from "../_lib/raceApi";
 import { useIncremental } from "../_lib/useIncremental";
 import { useDetailNav, usePersistedState } from "../_lib/usePersisted";
@@ -190,6 +191,9 @@ function PersonView({ type, no, onBack }: { type: PersonType; no: string; onBack
             ) : rc.length ? (
               <RecentRuns rows={rc.map((x) => ({
                 date: x.date, pos: x.finishPos,
+                onOpen: x.meetCode != null && x.meetCode in MEETS
+                  ? () => goToRace({ meet: x.meetCode as MeetId, date: x.date, no: x.raceNo, target: { by: type, no } }, { tab: "people", no })
+                  : undefined,
                 title: `${x.meet} ${x.raceNo}경주`,
                 sub: `${type === "jk" ? "기승마" : "출주마"} ${x.horseName}`,
               }))} />
@@ -296,7 +300,9 @@ export default function PeopleTab() {
   const [activeOnly, setActiveOnly] = usePersistedState("people.activeOnly", false, (v) => typeof v === "boolean");
   const [recentOnly, setRecentOnly] = usePersistedState("people.recentOnly", false, (v) => typeof v === "boolean");
   const [panel, setPanel] = useState(false);
-  const [selected, open] = useDetailNav();
+  // 경주 결과에서 뒤로 돌아왔다면 보던 기수·조교사 상세를 그대로 연다 (기수/조교사 구분은 위에서 저장된 값으로 복원된다)
+  const [selected, open] = useDetailNav(peekReturn("people"));
+  useEffect(() => { consumeReturn("people"); }, []);
   const list = useApi<Person[]>(peopleApi.list(type), true);
 
   const query = q.trim();

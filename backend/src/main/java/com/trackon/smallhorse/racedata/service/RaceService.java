@@ -133,7 +133,8 @@ public class RaceService {
                             blankToNull(e.getEquipment()), e.getStatusCode(),
                             statusName, e.getFinishPos(),
                             formatTime(e.getFinishTime()), blankToNull(e.getMarginRaw()),
-                            e.getWinOdds(), e.getPlaceOdds(), pass);
+                            e.getWinOdds(), e.getPlaceOdds(), pass,
+                            blankToNull(e.getJkNo()), blankToNull(e.getTrNo()));
                 })
                 .toList();
 

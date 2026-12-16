@@ -7,7 +7,7 @@ import {
   fmtD, isOrderedPool, marginText, nearDate, racesApi, stepDate, useApi,
   type Entry, type OddsRow, type Pool, type RaceDates, type RaceDetail, type RaceSummary,
 } from "../_lib/raceApi";
-import { consumeRaceFocus, peekRaceFocus } from "../_lib/raceFocus";
+import { consumeRaceFocus, isFocused, peekRaceFocus, type FocusTarget } from "../_lib/raceFocus";
 import { TRACK_PATH, progressDash, segPoints, startOffset, trackPoint } from "../_lib/track";
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
@@ -180,16 +180,20 @@ function OddsSection({ detail }: { detail: RaceDetail }) {
   );
 }
 
-function RaceView({ detail, meet, focusHorse }: { detail: RaceDetail; meet: MeetId; focusHorse?: string }) {
+/** 다른 탭에서 넘어왔을 때 강조된 행에 붙는 표시 */
+const FOCUS_TAG: Record<FocusTarget["by"], string> = { horse: "조회한 말", jk: "기승마", tr: "출주마" };
+
+function RaceView({ detail, meet, focusTarget }: { detail: RaceDetail; meet: MeetId; focusTarget?: FocusTarget }) {
   const [sel, setSel] = useState("");
   const focusRow = useRef<HTMLTableRowElement>(null);
-  // 경주마 페이지에서 넘어온 말이 있으면 표에서 눈에 띄는 위치로 스크롤한다
+  // 다른 탭에서 넘어온 대상(말·기수·조교사)의 첫 행이 보이도록 스크롤한다
   useEffect(() => { focusRow.current?.scrollIntoView({ block: "center" }); }, []);
   const c = detail.conditions, entries = detail.entries;
   const starters = entries.filter((e) => !NON_STARTER.has(e.status));
   const hasResult = entries.some((e) => e.finishPos != null);
   const byOrd = [...entries].sort((a, b) => (a.finishPos ?? 999) - (b.finishPos ?? 999) || a.chulNo - b.chulNo);
   const rows = hasResult ? byOrd : entries;
+  const firstMe = rows.find((e) => isFocused(e, focusTarget))?.chulNo;
   const hasSeg = detail.checkpoints.length > 0;
   const segPts = segPoints(c.distance, detail.checkpoints);
   const curSeg = segPts.some((x) => x.k === sel) ? sel : (segPts[0]?.k ?? "");
@@ -285,14 +289,14 @@ function RaceView({ detail, meet, focusHorse }: { detail: RaceDetail; meet: Meet
                     const out = e.status !== "FINISHED" && e.status !== "ENTERED";
                     const top = hasResult && e.finishPos != null && e.finishPos <= 3 ? `t${e.finishPos}` : "";
                     const d = e.bodyWeightDelta;
-                    const me = focusHorse != null && e.horseNo === focusHorse;
+                    const me = isFocused(e, focusTarget);
                     return (
-                      <tr key={e.chulNo} ref={me ? focusRow : undefined} aria-current={me ? "true" : undefined}
+                      <tr key={e.chulNo} ref={e.chulNo === firstMe ? focusRow : undefined} aria-current={me ? "true" : undefined}
                         className={[top, out ? "out" : "", me ? "me" : ""].filter(Boolean).join(" ") || undefined}>
                         {hasResult && <td className="rk num">{e.finishPos ?? "-"}</td>}
                         <td className="g"><span className="gate num" title="출주번호">{e.chulNo}</span></td>
                         <td className="w">
-                          <b>{e.horseName}{e.finishPos === 1 && <span className="tagr">우승</span>}{me && <span className="tagm">조회한 말</span>}{out && <span className="tagx">{e.statusName}</span>}</b>
+                          <b>{e.horseName}{e.finishPos === 1 && <span className="tagr">우승</span>}{me && <span className="tagm">{FOCUS_TAG[focusTarget!.by]}</span>}{out && <span className="tagx">{e.statusName}</span>}</b>
                           <small>
                             <span>{e.jockey ?? "-"}</span><i aria-hidden="true" /><span>{e.trainer ?? "-"}</span>
                             {e.equipment && <><i aria-hidden="true" /><span className="dim">{e.equipment}</span></>}
@@ -430,7 +434,7 @@ export default function RaceTab() {
         <div className={detailApi.stale || listApi.stale ? "rd-stale" : undefined}>
         <RaceView
           key={detail.raceId} detail={detail} meet={meet}
-          focusHorse={focus && detail.meetCode === focus.meet && detail.date === focus.date && detail.raceNo === focus.no ? focus.horseNo : undefined}
+          focusTarget={focus && detail.meetCode === focus.meet && detail.date === focus.date && detail.raceNo === focus.no ? focus.target : undefined}
         />
         </div>
       )}

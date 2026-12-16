@@ -15,7 +15,7 @@ public final class PeopleDtos {
     }
 
     /** 최근 경기 한 줄. date 는 ISO(yyyy-MM-dd), finishPos 가 null 이면 완주하지 못한 경기. */
-    public record RecentRun(String date, String meet, int raceNo, String horseName, Integer finishPos) {
+    public record RecentRun(String date, String meet, Integer meetCode, int raceNo, String horseName, Integer finishPos) {
     }
 
     /** 통산·최근 1년 등 한 구간의 성적. */

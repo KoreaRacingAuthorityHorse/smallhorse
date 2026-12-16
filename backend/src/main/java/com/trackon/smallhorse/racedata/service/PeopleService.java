@@ -170,7 +170,8 @@ public class PeopleService {
         Integer age = birth == null ? null : Period.between(birth, today).getYears();
         Integer career = debut == null ? null : Period.between(debut, today).getYears();
         return new PersonDetail(no, name, meetNames().get(homeMeet), age, part, debut == null ? null : debut.toString(), career,
-                carryKgMin, total, year, monthly, buckets(distLabels, dist, avgs.distance()), buckets(popLabels, pop, avgs.popularity()),
+                carryKgMin, total, year, monthly, buckets(distLabels, dist, avgs == null ? null : avgs.distance()),
+                buckets(popLabels, pop, avgs == null ? null : avgs.popularity()),
                 new Roi(bets, bets == 0 ? null : Math.round(returned / bets * 1000) / 10.0), topHorses);
     }
 
@@ -273,7 +274,7 @@ public class PeopleService {
     private List<RecentRun> toRuns(List<Object[]> rows) {
         Map<Integer, String> meets = meetNames();
         return rows.stream()
-                .map(r -> new RecentRun(((LocalDate) r[0]).toString(), meets.get((Integer) r[1]),
+                .map(r -> new RecentRun(((LocalDate) r[0]).toString(), meets.get((Integer) r[1]), (Integer) r[1],
                         (Integer) r[2], (String) r[3], (Integer) r[4]))
                 .toList();
     }

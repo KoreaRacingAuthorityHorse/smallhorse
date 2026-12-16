@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { MEETS, MEET_NAMES, pct, tier, wonBig, type MeetId } from "../_lib/data";
-import { consumeReturnHorse, goToRace, peekReturnHorse } from "../_lib/raceFocus";
+import { consumeReturn, goToRace, peekReturn } from "../_lib/raceFocus";
 import { horseApi, useApi, type HorseDetail as HorseDetailData, type HorseSummary } from "../_lib/raceApi";
 import { useIncremental } from "../_lib/useIncremental";
 import { useDetailNav, usePersistedState } from "../_lib/usePersisted";
@@ -130,7 +130,7 @@ function HorseDetail({ hrNo, onBack }: { hrNo: string; onBack: () => void }) {
               <RecentRuns rows={h.recent.map((x) => ({
                 date: x.date, pos: x.finishPos,
                 onOpen: x.meetCode != null && x.meetCode in MEETS
-                  ? () => goToRace({ meet: x.meetCode as MeetId, date: x.date, no: x.raceNo, horseNo: h.no }, h.no)
+                  ? () => goToRace({ meet: x.meetCode as MeetId, date: x.date, no: x.raceNo, target: { by: "horse", no: h.no } }, { tab: "horse", no: h.no })
                   : undefined,
                 title: `${x.meet} ${x.raceNo}경주${x.distance != null ? ` · ${x.distance}m` : ""}`,
                 sub: [x.jockey && `${x.jockey} 기수`, x.time].filter(Boolean).join(" · ") || undefined,
@@ -238,8 +238,8 @@ export default function HorseTab() {
   const [activeOnly, setActiveOnly] = usePersistedState("horse.activeOnly", false, (v) => typeof v === "boolean");
   const [panel, setPanel] = useState(false);
   // 경주 결과에서 뒤로 돌아왔다면 보던 경주마 상세를 그대로 연다
-  const [selected, open] = useDetailNav(peekReturnHorse());
-  useEffect(() => { consumeReturnHorse(); }, []);
+  const [selected, open] = useDetailNav(peekReturn("horse"));
+  useEffect(() => { consumeReturn("horse"); }, []);
   const list = useApi<HorseSummary[]>(horseApi.list, true);
 
 

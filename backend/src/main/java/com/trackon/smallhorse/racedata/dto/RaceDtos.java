@@ -39,7 +39,7 @@ public final class RaceDtos {
                         BigDecimal carriedKg, Integer bodyWeightKg, Integer bodyWeightDelta,
                         String equipment, String status, String statusName, Integer finishPos,
                         String finishTime, String margin, BigDecimal winOdds, BigDecimal placeOdds,
-                        Map<String, Integer> passOrder) {
+                        Map<String, Integer> passOrder, String jockeyNo, String trainerNo) {
     }
 
     /** combination 은 마번을 '-'로 이은 값. 예) 단승 "4", 삼쌍승 "4-5-11". */

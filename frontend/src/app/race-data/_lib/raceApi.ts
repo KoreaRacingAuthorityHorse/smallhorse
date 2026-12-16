@@ -28,6 +28,7 @@ export type Entry = {
   winOdds: number | null; placeOdds: number | null;
   /** 구간(S1F, 3C, G1F ...) 통과 순위. 순위를 알 수 없으면 null */
   passOrder: Record<string, number | null>;
+  jockeyNo: string | null; trainerNo: string | null;
 };
 
 export type RaceDetail = {
@@ -144,7 +145,7 @@ export type Person = {
   /** 최근 경기 기록이 있는지 (결과가 나온 경주 출주 이력) */
   hasRecent: boolean;
 };
-export type RecentRun = { date: string; meet: string | null; raceNo: number; horseName: string; finishPos: number | null };
+export type RecentRun = { date: string; meet: string | null; meetCode: number | null; raceNo: number; horseName: string; finishPos: number | null };
 export type PersonType = "jk" | "tr";
 
 export type PersonStat = { starts: number; wins: number; seconds: number; thirds: number };
