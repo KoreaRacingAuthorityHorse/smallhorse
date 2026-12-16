@@ -7,6 +7,7 @@ import {
   fmtD, isOrderedPool, marginText, nearDate, racesApi, stepDate, useApi,
   type Entry, type OddsRow, type Pool, type RaceDates, type RaceDetail, type RaceSummary,
 } from "../_lib/raceApi";
+import { consumeRaceFocus, peekRaceFocus } from "../_lib/raceFocus";
 import { TRACK_PATH, progressDash, segPoints, startOffset, trackPoint } from "../_lib/track";
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
@@ -179,8 +180,11 @@ function OddsSection({ detail }: { detail: RaceDetail }) {
   );
 }
 
-function RaceView({ detail, meet }: { detail: RaceDetail; meet: MeetId }) {
+function RaceView({ detail, meet, focusHorse }: { detail: RaceDetail; meet: MeetId; focusHorse?: string }) {
   const [sel, setSel] = useState("");
+  const focusRow = useRef<HTMLTableRowElement>(null);
+  // 경주마 페이지에서 넘어온 말이 있으면 표에서 눈에 띄는 위치로 스크롤한다
+  useEffect(() => { focusRow.current?.scrollIntoView({ block: "center" }); }, []);
   const c = detail.conditions, entries = detail.entries;
   const starters = entries.filter((e) => !NON_STARTER.has(e.status));
   const hasResult = entries.some((e) => e.finishPos != null);
@@ -281,12 +285,14 @@ function RaceView({ detail, meet }: { detail: RaceDetail; meet: MeetId }) {
                     const out = e.status !== "FINISHED" && e.status !== "ENTERED";
                     const top = hasResult && e.finishPos != null && e.finishPos <= 3 ? `t${e.finishPos}` : "";
                     const d = e.bodyWeightDelta;
+                    const me = focusHorse != null && e.horseNo === focusHorse;
                     return (
-                      <tr key={e.chulNo} className={[top, out ? "out" : ""].filter(Boolean).join(" ") || undefined}>
+                      <tr key={e.chulNo} ref={me ? focusRow : undefined} aria-current={me ? "true" : undefined}
+                        className={[top, out ? "out" : "", me ? "me" : ""].filter(Boolean).join(" ") || undefined}>
                         {hasResult && <td className="rk num">{e.finishPos ?? "-"}</td>}
                         <td className="g"><span className="gate num" title="출주번호">{e.chulNo}</span></td>
                         <td className="w">
-                          <b>{e.horseName}{e.finishPos === 1 && <span className="tagr">우승</span>}{out && <span className="tagx">{e.statusName}</span>}</b>
+                          <b>{e.horseName}{e.finishPos === 1 && <span className="tagr">우승</span>}{me && <span className="tagm">조회한 말</span>}{out && <span className="tagx">{e.statusName}</span>}</b>
                           <small>
                             <span>{e.jockey ?? "-"}</span><i aria-hidden="true" /><span>{e.trainer ?? "-"}</span>
                             {e.equipment && <><i aria-hidden="true" /><span className="dim">{e.equipment}</span></>}
@@ -327,9 +333,12 @@ function RaceView({ detail, meet }: { detail: RaceDetail; meet: MeetId }) {
 }
 
 export default function RaceTab() {
-  const [meet, setMeet] = useState<MeetId>(1);
-  const [pref, setPref] = useState<string | null>(null); // 사용자가 고른 날짜. 그 경마장에 경주가 없으면 가까운 경주일로 보정한다
-  const [no, setNo] = useState<number | null>(null);
+  // 경주마 상세 등에서 특정 경주를 눌러 넘어온 경우 그 경주를 바로 연다
+  const [focus] = useState(peekRaceFocus);
+  useEffect(() => { consumeRaceFocus(); }, []);
+  const [meet, setMeet] = useState<MeetId>(focus?.meet ?? 1);
+  const [pref, setPref] = useState<string | null>(focus?.date ?? null); // 사용자가 고른 날짜. 그 경마장에 경주가 없으면 가까운 경주일로 보정한다
+  const [no, setNo] = useState<number | null>(focus?.no ?? null);
   const [calOpen, setCalOpen] = useState(false);
   const calWrapRef = useRef<HTMLDivElement>(null);
 
@@ -419,7 +428,10 @@ export default function RaceTab() {
 
       {detail && (
         <div className={detailApi.stale || listApi.stale ? "rd-stale" : undefined}>
-        <RaceView key={detail.raceId} detail={detail} meet={meet} />
+        <RaceView
+          key={detail.raceId} detail={detail} meet={meet}
+          focusHorse={focus && detail.meetCode === focus.meet && detail.date === focus.date && detail.raceNo === focus.no ? focus.horseNo : undefined}
+        />
         </div>
       )}
     </section>

@@ -85,7 +85,7 @@ public class HorseService {
 
         List<HorseRun> recent = entryRepository.findRecentByHorse(hrNo, NON_STARTER, PageRequest.of(0, RECENT_LIMIT))
                 .stream()
-                .map(r -> new HorseRun(((LocalDate) r[0]).toString(), meets.get((Integer) r[1]), (Integer) r[2],
+                .map(r -> new HorseRun(((LocalDate) r[0]).toString(), meets.get((Integer) r[1]), (Integer) r[1], (Integer) r[2],
                         (Integer) r[3], (Integer) r[4], (String) r[5], RaceService.formatTime((BigDecimal) r[6]),
                         (Integer) r[7]))
                 .toList();

@@ -25,8 +25,8 @@ export function usePersistedState<T>(key: string, initial: T, valid?: (v: unknow
 /**
  * 목록 ↔ 상세 전환. 상세로 갈 때는 맨 위로, 목록으로 돌아올 때는 떠났던 스크롤 위치로 되돌린다.
  */
-export function useDetailNav() {
-  const [selected, setSelected] = useState<string | null>(null);
+export function useDetailNav(initial: string | null = null) {
+  const [selected, setSelected] = useState<string | null>(initial);
   const scrollY = useRef(0);
   const restore = useRef(false);
 

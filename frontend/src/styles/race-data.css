@@ -160,6 +160,10 @@
   .rd-tbl tr.t2 .rk { color: var(--rd-silver); }
   .rd-tbl tr.t3 .rk { color: var(--rd-bronze); }
   .rd-tbl tr.t1 .gate, .rd-tbl tr.t2 .gate, .rd-tbl tr.t3 .gate { background: #ffffffb3; }
+  .rd-tbl tr.me td { background: var(--rd-brand-weak); }
+  .rd-tbl tr.me td:first-child { box-shadow: inset 4px 0 0 var(--rd-brand); }
+  .rd-tbl tr.me .gate { background: var(--rd-brand); color: #fff; }
+  .tagm { font-size: 11px; font-weight: 800; background: #fff; color: var(--rd-brand); border: 1px solid var(--rd-brand); border-radius: 3px; padding: 0 6px; }
   .rd-tbl tr.out td { color: var(--rd-faint); }
   .rd-tbl tr.out .w small { color: var(--rd-faint); }
   @container (max-width: 860px) { .rd-tbl .opt { display: none; } }
@@ -383,6 +387,17 @@
   .rd-rr ul { list-style: none; margin: 0; padding: 0; }
   .rd-rr li { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); }
   .rd-rr li:first-child { border-top: 0; }
+  .rd-rr li.go { padding: 0; }
+  .rd-rr .row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+  .rd-rr .row .s, .rd-rr .row .o, .rd-rr .row .chev { flex: none; }
+  /* 클릭 가능한 줄은 착순 칩 배경 없이 글자색으로만 구분한다 */
+  .rd-rr .row .o { min-width: 0; padding: 0; background: none; font-size: 14px; color: var(--ink); }
+  .rd-rr .row .o.r1, .rd-rr .row .o.r2, .rd-rr .row .o.r3 { color: var(--rd-brand); background: none; }
+  .rd-rr .row .o.x { color: var(--rd-faint); background: none; }
+  .rd-rr .row .chev { color: var(--rd-faint); font-style: normal; font-size: 18px; line-height: 1; }
+  .rd-rr .row:hover .t b { color: var(--rd-brand); text-decoration: underline; }
+  .rd-rr .row:hover .chev { color: var(--rd-brand); }
+  .rd-rr .row:focus-visible { outline: 2px solid var(--rd-brand); outline-offset: 2px; border-radius: 4px; }
   .rd-rr .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
   .rd-rr .t b { font-weight: 700; }
   .rd-rr .t small { margin-left: 8px; color: var(--rd-faint); font-size: 12px; }

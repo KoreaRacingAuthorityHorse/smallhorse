@@ -25,8 +25,8 @@ public final class HorseDtos {
     public record Treatment(String date, String name) {
     }
 
-    /** 최근 경기 한 줄. finishPos 가 null 이면 완주하지 못한 경기. */
-    public record HorseRun(String date, String meet, int raceNo, Integer distance, Integer finishPos,
+    /** 최근 경기 한 줄. finishPos 가 null 이면 완주하지 못한 경기. meetCode 는 경주 결과 화면으로 이동할 때 쓴다. */
+    public record HorseRun(String date, String meet, Integer meetCode, int raceNo, Integer distance, Integer finishPos,
                            String jockey, String time, Integer bodyWeightKg) {
     }
 

@@ -11,6 +11,8 @@ export type RunRow = {
   side?: string;
   /** 도착순위. null 이면 완주하지 못한 경기 */
   pos: number | null;
+  /** 주면 이 줄을 눌러 해당 경주로 이동할 수 있다 */
+  onOpen?: () => void;
 };
 
 const cls = (pos: number | null) => (pos == null ? "x" : pos <= 3 ? `r${pos}` : "");
@@ -43,13 +45,22 @@ export default function RecentRuns({ rows, initial = 5 }: { rows: RunRow[]; init
           <section key={g.date}>
             <h4 className="num">{dot(g.date)}</h4>
             <ul>
-              {g.rows.map((r, i) => (
-                <li key={i}>
-                  <span className="t" title={[r.title, r.sub].filter(Boolean).join(" · ")}><b>{r.title}</b>{r.sub && <small>{r.sub}</small>}</span>
-                  {r.side && <span className="s num">{r.side}</span>}
-                  <span className={`o ${cls(r.pos)}`}>{r.pos != null ? `${r.pos}착` : "중지"}</span>
-                </li>
-              ))}
+              {g.rows.map((r, i) => {
+                const body = (
+                  <>
+                    <span className="t" title={[r.title, r.sub].filter(Boolean).join(" · ")}><b>{r.title}</b>{r.sub && <small>{r.sub}</small>}</span>
+                    {r.side && <span className="s num">{r.side}</span>}
+                    <span className={`o ${cls(r.pos)}`}>{r.pos != null ? `${r.pos}착` : "중지"}</span>
+                  </>
+                );
+                return r.onOpen ? (
+                  <li key={i} className="go">
+                    <button type="button" className="row" aria-label={`${dot(r.date)} ${r.title} 경주 결과 보기`} onClick={r.onOpen}>
+                      {body}<i className="chev" aria-hidden="true">›</i>
+                    </button>
+                  </li>
+                ) : <li key={i}>{body}</li>;
+              })}
             </ul>
           </section>
         ))}

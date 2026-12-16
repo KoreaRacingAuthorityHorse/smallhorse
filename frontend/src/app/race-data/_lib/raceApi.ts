@@ -182,7 +182,7 @@ export type HorseCondition = {
   bleedingCount: number; lastBleedingDate: string | null; treatments: { date: string; name: string }[];
 };
 export type HorseRun = {
-  date: string; meet: string | null; raceNo: number; distance: number | null; finishPos: number | null;
+  date: string; meet: string | null; meetCode: number | null; raceNo: number; distance: number | null; finishPos: number | null;
   jockey: string | null; time: string | null; bodyWeightKg: number | null;
 };
 export type HorseDetail = {
