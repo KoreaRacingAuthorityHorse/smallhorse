@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { MEETS, MEET_NAMES, tier, type MeetId } from "../_lib/data";
-import { consumeReturn, goToRace, peekReturn } from "../_lib/raceFocus";
+import { consumeReturn, goToDetail, goToRace, peekReturn } from "../_lib/raceFocus";
 import { peopleApi, useApi, type Person, type PersonBucket, type PersonDetail, type PersonStat, type PersonType, type RecentRun } from "../_lib/raceApi";
 import { useIncremental } from "../_lib/useIncremental";
 import { useDetailNav, usePersistedState } from "../_lib/usePersisted";
@@ -215,9 +215,11 @@ function PersonView({ type, no, onBack }: { type: PersonType; no: string; onBack
               <ol className="rd-top">
                 {d.topHorses.map((h, i) => (
                   <li key={h.no}>
-                    <span className="n num">{i + 1}</span>
-                    <span className="g"><b>{h.name}</b><small className="num">{h.starts}회 · {h.wins}승 · 3착 이내 {h.top3}회</small></span>
-                    <span className="r num">{pctOf(h.wins, h.starts)}</span>
+                    <button type="button" className="row" aria-label={`${h.name} 경주마 정보 보기`} onClick={() => goToDetail("horse", h.no)}>
+                      <span className="n num">{i + 1}</span>
+                      <span className="g"><b>{h.name}</b><small className="num">{h.starts}회 · {h.wins}승 · 3착 이내 {h.top3}회</small></span>
+                      <span className="r num">{pctOf(h.wins, h.starts)}</span>
+                    </button>
                   </li>
                 ))}
               </ol>

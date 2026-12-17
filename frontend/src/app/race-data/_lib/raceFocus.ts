@@ -22,6 +22,12 @@ export function goToRace(focus: RaceFocus, from: ReturnTo) {
   window.location.hash = "race";
 }
 
+/** 강조 없이 다른 탭의 상세 화면으로만 이동한다. 예) 기수 상세의 "자주 탄 말" → 그 경주마 상세 */
+export function goToDetail(tab: ReturnTo["tab"], no: string) {
+  returnTo = { tab, no };
+  window.location.hash = tab;
+}
+
 export const peekRaceFocus = () => pending;
 export const consumeRaceFocus = () => { pending = null; };
 
