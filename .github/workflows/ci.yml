@@ -73,6 +73,13 @@ jobs:
       - name: Run backend checks and build
         working-directory: backend
         run: bash ./gradlew build --no-daemon
+      - name: Upload tested backend JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-jar
+          path: backend/build/libs/*-SNAPSHOT.jar
+          if-no-files-found: error
+
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -97,6 +104,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Download tested backend JAR
+        if: matrix.app == 'backend'
+        uses: actions/download-artifact@v4
+        with:
+          name: backend-jar
+          path: backend-image
+
+      - name: Prepare backend image
+        if: matrix.app == 'backend'
+        run: mv backend-image/*-SNAPSHOT.jar backend-image/app.jar
+
       - uses: docker/setup-buildx-action@v3
 
       - name: Log in to GHCR
@@ -109,7 +127,8 @@ jobs:
       - name: Build and publish
         uses: docker/build-push-action@v6
         with:
-          context: ./${{ matrix.app }}
+          context: ${{ matrix.app == 'backend' && './backend-image' || './frontend' }}
+          file: ${{ matrix.app == 'backend' && './backend/Dockerfile.runtime' || './frontend/Dockerfile' }}
           push: true
           tags: ghcr.io/korearacingauthorityhorse/smallhorse-${{ matrix.app }}:sha-${{ github.sha }}
           labels: |
