@@ -80,3 +80,40 @@ jobs:
           name: backend-test-reports
           path: backend/build/reports/tests/
           if-no-files-found: ignore
+
+  publish_images:
+    name: Publish ${{ matrix.app }} image
+    needs: [frontend, backend]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/infra/dev-cicd')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [frontend, backend]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and publish
+        uses: docker/build-push-action@v6
+        with:
+          context: ./${{ matrix.app }}
+          push: true
+          tags: ghcr.io/korearacingauthorityhorse/smallhorse-${{ matrix.app }}:sha-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/KoreaRacingAuthorityHorse/smallhorse
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.app }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.app }}
