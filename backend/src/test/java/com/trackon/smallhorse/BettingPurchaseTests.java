@@ -104,7 +104,7 @@ class BettingPurchaseTests {
         jdbc.sql("update racing.race_entry set status_code=:code where race_id=:raceId and chul_no=1")
                 .param("code", fixture).param("raceId", raceId).update();
 
-        mvc.perform(post("/api/betting/purchases")
+        mvc.perform(post("/api/bet-purchases")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.issue(Long.toString(userId), "Purchase test user"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(purchaseRequest(100))))
