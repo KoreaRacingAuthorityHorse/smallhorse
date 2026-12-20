@@ -152,7 +152,7 @@ jobs:
     steps:
       - name: Deploy over restricted SSH
         env:
-          DEV_SSH_KEY: ${{ secrets.DEV_SSH_KEY }}
+          DEV_SSH_KEY_B64: ${{ secrets.DEV_SSH_KEY_B64 }}
           DEV_SSH_KNOWN_HOSTS: ${{ secrets.DEV_SSH_KNOWN_HOSTS }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DEPLOY_REVISION: ${{ github.sha }}
@@ -161,11 +161,12 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          test -n "$DEV_SSH_KEY"
+          test -n "$DEV_SSH_KEY_B64"
           test -n "$DEV_SSH_KNOWN_HOSTS"
           key_dir=$(mktemp -d)
           trap 'rm -rf -- "$key_dir"' EXIT
-          printf '%s\n' "$DEV_SSH_KEY" > "$key_dir/deploy_key"
+          printf '%s' "$DEV_SSH_KEY_B64" | base64 --decode | tr -d '\r' > "$key_dir/deploy_key"
+          ssh-keygen -y -f "$key_dir/deploy_key" > /dev/null
           printf '%s\n' "$DEV_SSH_KNOWN_HOSTS" > "$key_dir/known_hosts"
 
           printf '%s\n' "$DEPLOY_REVISION" "$REGISTRY_USER" "$GH_TOKEN" |
