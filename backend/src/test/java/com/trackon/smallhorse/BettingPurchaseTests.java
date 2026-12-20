@@ -99,8 +99,10 @@ class BettingPurchaseTests {
 
     @Test
     void rejectsPurchaseWhenEntryStatusIsUnknown() throws Exception {
-        jdbc.sql("update racing.race_entry set status_code='UNRECOGNIZED' where race_id=:raceId and chul_no=1")
-                .param("raceId", raceId).update();
+        jdbc.sql("insert into racing.entry_status (status_code, name_ko, refundable) values (:code, :name, false)")
+                .param("code", fixture).param("name", "Test status " + fixture).update();
+        jdbc.sql("update racing.race_entry set status_code=:code where race_id=:raceId and chul_no=1")
+                .param("code", fixture).param("raceId", raceId).update();
 
         mvc.perform(post("/api/betting/purchases")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.issue(Long.toString(userId), "Purchase test user"))
@@ -352,6 +354,8 @@ class BettingPurchaseTests {
         if (raceId != null) {
             jdbc.sql("delete from racing.race where race_id=:raceId").param("raceId", raceId).update();
             jdbc.sql("delete from racing.horse where hr_no=:fixture").param("fixture", fixture).update();
+            jdbc.sql("delete from racing.entry_status where status_code=:fixture")
+                    .param("fixture", fixture).update();
         }
     }
 }
