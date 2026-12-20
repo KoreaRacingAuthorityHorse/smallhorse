@@ -42,7 +42,9 @@ import com.trackon.smallhorse.betting.dto.BettingDtos.PurchaseRequest;
 import com.trackon.smallhorse.betting.dto.BettingDtos.PurchaseResponse;
 import com.trackon.smallhorse.betting.dto.BettingDtos.RaceKind;
 import com.trackon.smallhorse.betting.dto.BettingDtos.Selection;
-import com.trackon.smallhorse.betting.repository.BetPurchaseRepository;
+import com.trackon.smallhorse.betting.domain.BetPurchaseMode;
+import com.trackon.smallhorse.betting.dto.BettingDtos.Slot;
+import com.trackon.smallhorse.betting.dto.BettingDtos.Ticket;
 import com.trackon.smallhorse.betting.service.BettingService;
 import com.trackon.smallhorse.user.UserService;
 import tools.jackson.databind.ObjectMapper;
@@ -53,7 +55,6 @@ class BettingPurchaseTests {
     @Autowired private JdbcClient jdbc;
     @Autowired private JwtService tokens;
     @Autowired private ObjectMapper json;
-    @Autowired private BetPurchaseRepository purchases;
     @Autowired private BettingService betting;
     @Autowired private UserService users;
     @Autowired private PlatformTransactionManager transactionManager;
@@ -91,7 +92,7 @@ class BettingPurchaseTests {
         assertThat(purchase.balance()).isEqualTo(900);
         assertThat(replay.id()).isEqualTo(purchase.id());
         assertThat(replay.totalStake()).isEqualTo(purchase.totalStake());
-        assertThat(replay.lines()).isEqualTo(purchase.lines());
+        assertThat(replay.slots()).isEqualTo(purchase.slots());
         assertThat(replay.balance()).isEqualTo(900);
         assertStoredPurchase(userId, purchase, 100);
     }
@@ -102,7 +103,7 @@ class BettingPurchaseTests {
                 .param("raceId", raceId).update();
 
         mvc.perform(post("/api/betting/purchases")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.createAccessToken(userId))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.issue(Long.toString(userId), "Purchase test user"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(purchaseRequest(100))))
                 .andExpect(status().isConflict());
@@ -110,19 +111,21 @@ class BettingPurchaseTests {
     }
 
     @Test
-    void rejectsDuplicateLineIdsAndPositionsForBetTypesWithoutPositions() throws Exception {
+    void rejectsDuplicateTicketOrdersAndPositionsForBetTypesWithoutPositions() throws Exception {
         var duplicateIds = new PurchaseRequest(fixture, raceId, RaceKind.UPCOMING, List.of(
-                new Line("same-id", BetType.WIN, List.of(new Selection(1, null)), 100),
-                new Line("same-id", BetType.WIN, List.of(new Selection(1, null)), 100)));
+                new Slot(1, BetPurchaseMode.INDIVIDUAL, List.of(
+                        new Ticket(1, BetType.WIN, List.of(new Selection(1, null)), 100),
+                        new Ticket(1, BetType.WIN, List.of(new Selection(1, null)), 100)))), false);
         var unexpectedPosition = new PurchaseRequest(fixture, raceId, RaceKind.UPCOMING, List.of(
-                new Line("win-1", BetType.WIN, List.of(new Selection(1, 1)), 100)));
+                new Slot(1, BetPurchaseMode.INDIVIDUAL, List.of(
+                        new Ticket(1, BetType.WIN, List.of(new Selection(1, 1)), 100)))), false);
 
         mvc.perform(post("/api/bet-purchases")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.createAccessToken(userId))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.issue(Long.toString(userId), "Purchase test user"))
                         .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(duplicateIds)))
                 .andExpect(status().isBadRequest());
         mvc.perform(post("/api/bet-purchases")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.createAccessToken(userId))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.issue(Long.toString(userId), "Purchase test user"))
                         .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(unexpectedPosition)))
                 .andExpect(status().isBadRequest());
         assertThat(balance(userId)).isEqualTo(1_000);
@@ -159,30 +162,29 @@ class BettingPurchaseTests {
     }
 
     @Test
-    void sameRequestIdForTwoUsersCreatesIndependentPurchases() throws Exception {
+    void twoUsersCreateIndependentPurchases() throws Exception {
         long otherUserId = createUser();
         PurchaseResponse firstPurchase = submit(userId, 100);
         PurchaseResponse secondPurchase = submit(otherUserId, 200);
 
         assertStoredPurchase(userId, firstPurchase, 100);
         assertStoredPurchase(otherUserId, secondPurchase, 200);
-        assertThat(firstPurchase.id()).isNotEqualTo(fixture);
-        assertThat(secondPurchase.id()).isNotIn(fixture, firstPurchase.id());
+        assertThat(firstPurchase.id()).isEqualTo(fixture);
+        assertThat(secondPurchase.id()).isNotEqualTo(firstPurchase.id());
     }
 
     @Test
     void raceHistoryPaginatesPurchasesThatShareTheSameTimestamp() throws Exception {
         List<String> expectedIds = jdbc.sql("""
-                insert into racing.bet_purchase (purchase_id, user_id, idempotency_key, request_hash,
-                                                 race_id, race_key, race_kind, total_stake, payload, created_at)
-                select cast(md5(concat(:fixture, n)) as uuid), :userId, concat(:fixture, n), repeat('a', 64),
-                       race.race_id, race.race_key, 'upcoming', 100, cast(:payload as jsonb),
+                insert into racing.bet_purchase (purchase_id, user_id, request_hash,
+                                                 race_id, race_kind, total_stake, status, created_at)
+                select cast(md5(concat(:fixture, n)) as uuid), :userId, repeat('a', 64),
+                       race.race_id, 'UPCOMING', 100, 'PENDING',
                        timestamptz '2026-12-03 19:00:00.123456+09:00'
                 from racing.race cross join generate_series(1, 40) as n
                 where race.race_id=:raceId
                 returning cast(purchase_id as text)
                 """).param("fixture", fixture).param("userId", userId).param("raceId", raceId)
-                .param("payload", json.writeValueAsString(purchaseRequest(100).lines()))
                 .query(String.class).list().stream().sorted(Comparator.reverseOrder()).toList();
 
         PurchasePage first = raceHistory(null);
@@ -199,10 +201,10 @@ class BettingPurchaseTests {
     void purchaseHistoryUsesKoreanDateBoundariesAsExclusiveInstants() throws Exception {
         LocalDate from = LocalDate.of(2026, 12, 3);
         List<String> expectedIds = jdbc.sql("""
-                insert into racing.bet_purchase (purchase_id, user_id, idempotency_key, request_hash,
-                                                 race_id, race_key, race_kind, total_stake, payload, created_at)
-                select cast(md5(concat(:fixture, n)) as uuid), :userId, concat(:fixture, n), repeat('a', 64),
-                       race.race_id, race.race_key, 'upcoming', 100, cast(:payload as jsonb),
+                insert into racing.bet_purchase (purchase_id, user_id, request_hash,
+                                                 race_id, race_kind, total_stake, status, created_at)
+                select cast(md5(concat(:fixture, n)) as uuid), :userId, repeat('a', 64),
+                       race.race_id, 'UPCOMING', 100, 'PENDING',
                        cast(sample.created_at as timestamptz)
                 from racing.race cross join (values
                     (1, '2026-12-02 14:59:59.999999+00'),
@@ -212,7 +214,6 @@ class BettingPurchaseTests {
                 where race.race_id=:raceId
                 returning cast(purchase_id as text)
                 """).param("fixture", fixture).param("userId", userId).param("raceId", raceId)
-                .param("payload", json.writeValueAsString(purchaseRequest(100).lines()))
                 .query(String.class).list();
 
         PurchasePage page = purchaseHistory(from, from);
@@ -285,10 +286,16 @@ class BettingPurchaseTests {
     }
 
     private void assertStoredPurchase(long buyerId, PurchaseResponse response, long stake) {
-        var purchase = purchases.findByUserIdAndIdempotencyKey(buyerId, fixture).orElseThrow();
-        assertThat(purchase.getId().toString()).isEqualTo(response.id());
-        assertThat(purchase.getTotalStake()).isEqualTo(stake);
-        assertThat(purchase.getPayload()).isEqualTo(response.lines());
+        assertThat(jdbc.sql(
+                "select total_stake from racing.bet_purchase where user_id=:userId and purchase_id=cast(:id as uuid)")
+                .param("userId", buyerId).param("id", response.id())
+                .query(Long.class).single()).isEqualTo(stake);
+        assertThat(response.slots()).hasSize(1);
+        assertThat(response.slots().get(0).tickets()).hasSize(1);
+        assertThat(response.slots().get(0).tickets().get(0).unitStake()).isEqualTo(stake);
+        assertThat(jdbc.sql(
+                "select count(*) from racing.bet_ticket_selection s join racing.bet_ticket t on t.ticket_id=s.ticket_id where t.purchase_id=cast(:id as uuid) and s.chul_no=1")
+                .param("id", response.id()).query(Long.class).single()).isEqualTo(1);
         assertThat(jdbc.sql("select point_balance from racing.users where id=:userId")
                 .param("userId", buyerId).query(Long.class).single()).isEqualTo(1000 - stake);
         assertThat(jdbc.sql("select count(*) from racing.bet_purchase where user_id=:userId")
@@ -300,16 +307,28 @@ class BettingPurchaseTests {
                 .containsExactly(new LedgerDebit(-stake, 1000 - stake, response.id()));
     }
 
+    private long balance(long userId) {
+        return jdbc.sql("select point_balance from racing.users where id=:user")
+                .param("user", userId).query(Long.class).single();
+    }
+
     private record LedgerDebit(long delta, long balanceAfter, String referenceId) {}
 
     private PurchaseRequest purchaseRequest(long stake) {
-        var line = new Line("win-1", BetType.WIN, List.of(new Selection(1, null)), stake);
-        return new PurchaseRequest(fixture, raceId, RaceKind.UPCOMING, List.of(line));
+        return new PurchaseRequest(fixture, raceId, RaceKind.UPCOMING, List.of(
+                new Slot(1, BetPurchaseMode.INDIVIDUAL, List.of(
+                        new Ticket(1, BetType.WIN, List.of(new Selection(1, null)), stake)))), false);
     }
 
     private PurchaseResponse submit(long buyerId, long stake) throws Exception {
         String token = tokens.issue(Long.toString(buyerId), "Purchase test user");
-        byte[] request = json.writeValueAsBytes(purchaseRequest(stake));
+        PurchaseRequest original = purchaseRequest(stake);
+        String purchaseId = buyerId == userId ? fixture
+                : UUID.nameUUIDFromBytes((fixture + ":" + buyerId)
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+        byte[] request = json.writeValueAsBytes(new PurchaseRequest(
+                purchaseId, original.raceId(), original.raceKind(),
+                original.slots(), original.allowDuplicateTickets()));
         byte[] response = mvc.perform(post("/api/bet-purchases")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON).content(request))
@@ -320,6 +339,12 @@ class BettingPurchaseTests {
     @AfterEach
     void removeFixtures() {
         for (long userId : userIds) {
+            jdbc.sql("delete from racing.bet_ticket_selection where ticket_id in (select ticket_id from racing.bet_ticket where purchase_id in (select purchase_id from racing.bet_purchase where user_id=:userId))")
+                    .param("userId", userId).update();
+            jdbc.sql("delete from racing.bet_ticket where purchase_id in (select purchase_id from racing.bet_purchase where user_id=:userId)")
+                    .param("userId", userId).update();
+            jdbc.sql("delete from racing.bet_purchase_slot where purchase_id in (select purchase_id from racing.bet_purchase where user_id=:userId)")
+                    .param("userId", userId).update();
             jdbc.sql("delete from racing.point_ledger where user_id=:userId").param("userId", userId).update();
             jdbc.sql("delete from racing.bet_purchase where user_id=:userId").param("userId", userId).update();
             jdbc.sql("delete from racing.users where id=:userId").param("userId", userId).update();
