@@ -1,0 +1,9 @@
+.steps { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 14px; padding: 0; list-style: none; font-size: 13px; color: var(--muted, #7b736c); }
+.steps li { display: inline-flex; align-items: center; gap: 7px; }
+.steps li + li::before { content: ""; width: 22px; height: 1px; margin-right: 3px; background: var(--line, #e6ddd4); }
+.num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line, #e6ddd4); background: var(--paper, #fffdfa); font-weight: 800; font-size: 12px; }
+.done { color: var(--ink, #25201e); }
+.done .num { border-color: var(--gold, #a78651); background: var(--gold, #a78651); color: #fff; }
+.now { color: var(--wine, #71192b); font-weight: 800; }
+.now .num { border-color: var(--wine, #71192b); background: var(--wine, #71192b); color: #fff; }
+@media (max-width: 620px) { .steps li:not(.now) { font-size: 0; gap: 0; } .steps li:not(.now) .num { font-size: 12px; } .steps li + li::before { width: 12px; } }

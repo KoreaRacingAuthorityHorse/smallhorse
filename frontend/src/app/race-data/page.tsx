@@ -6,13 +6,11 @@ import SiteFooter from "@/components/SiteFooter";
 import RaceTab from "./_components/RaceTab";
 import PeopleTab from "./_components/PeopleTab";
 import HorseTab from "./_components/HorseTab";
-import DataTab from "./_components/DataTab";
 
 const tabs = [
   { key: "race", label: "경주" },
   { key: "people", label: "기수·조교사" },
   { key: "horse", label: "경주마" },
-  { key: "data", label: "데이터 소개" },
 ] as const;
 
 type TabKey = (typeof tabs)[number]["key"];
@@ -60,9 +58,6 @@ export default function RaceDataPage() {
           {tab === "race" && <RaceTab />}
           {tab === "people" && <PeopleTab />}
           {tab === "horse" && <HorseTab />}
-          {tab === "data" && <DataTab />}
-
-          <p className="rd-demo">데모 화면 · 말과 사람 이름, 수치는 모두 가상 데이터예요</p>
         </div>
       </main>
 

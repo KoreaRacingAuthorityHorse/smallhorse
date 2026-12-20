@@ -95,13 +95,89 @@ function makeOval(W: number, H: number, band: number) {
   return { R, L, cx, cy, perimeter, at, stadium };
 }
 
-export default function ReplayCanvas({ entries, distance, meet }: { entries: RevealEntry[]; distance: number; meet: Venue }) {
+/** 말 머리 위에 붙는 말풍선. 위로 공간이 없으면(위쪽 직선) 말 아래에 그린다. */
+function drawBubble(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, text: string, fill: string, W: number) {
+  ctx.save();
+  ctx.font = "800 12px 'DM Sans', 'Noto Sans KR', sans-serif";
+  const w = ctx.measureText(text).width + 18;
+  const h = 24;
+  const arrow = 6;
+  const above = y - size * 0.95 - arrow - h >= 2;
+  const bx = Math.min(W - w - 2, Math.max(2, x - w / 2));
+  const by = above ? y - size * 0.95 - arrow - h : y + size * 0.55 + arrow;
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.roundRect(bx, by, w, h, 7);
+  ctx.fill();
+  ctx.beginPath();
+  const ax = Math.min(bx + w - 10, Math.max(bx + 10, x));
+  if (above) {
+    ctx.moveTo(ax - arrow, by + h);
+    ctx.lineTo(ax + arrow, by + h);
+    ctx.lineTo(ax, by + h + arrow);
+  } else {
+    ctx.moveTo(ax - arrow, by);
+    ctx.lineTo(ax + arrow, by);
+    ctx.lineTo(ax, by - arrow);
+  }
+  ctx.fill();
+  ctx.fillStyle = "#fffdfa";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, bx + w / 2, by + h / 2 + 0.5);
+  ctx.restore();
+}
+
+/** 선두가 바뀐 뒤 "선두 교체!"를 보여 주는 시간(화면 시간, ms) */
+const SWAP_MS = 1600;
+
+/** 경주 중 화면이 쓰는 실시간 상태 */
+export interface ReplayTick {
+  /** 경과 시간(초, 경주 기록 기준) */
+  t: number;
+  endT: number;
+  /** 선두 기준 남은 거리(m) */
+  remain: number;
+  /** 현재 순위(출주번호, 1위부터) */
+  order: number[];
+  done: boolean;
+}
+
+export default function ReplayCanvas({ entries, distance, meet, myPicks = [], onFinish, onTick, chrome = true, maxHeight = 440, speed = 1 }: {
+  entries: RevealEntry[];
+  distance: number;
+  meet: Venue;
+  /** 내가 고른 출주번호. 트랙에서 테두리로 표시하고 "내 말 따라가기"에 쓴다 */
+  myPicks?: number[];
+  /** 재생이 결승까지 끝났을 때 한 번 부른다 */
+  onFinish?: () => void;
+  /** 순위·남은 거리가 바뀔 때(최대 초당 10번) 부른다 */
+  onTick?: (tick: ReplayTick) => void;
+  /** false면 위쪽 정보 줄·따라가기 버튼·현재 순위 줄을 숨긴다(경주 중 화면이 직접 그린다) */
+  chrome?: boolean;
+  /** 캔버스 최대 높이(px) */
+  maxHeight?: number;
+  /** 재생 배속 */
+  speed?: number;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rafRef = useRef(0);
   const [clock, setClock] = useState(0);
   const [order, setOrder] = useState<number[]>([]);
   const [remain, setRemain] = useState(distance);
   const [done, setDone] = useState(false);
+  const [follow, setFollow] = useState<"leader" | "mine">("leader");
+  const followRef = useRef(follow);
+  const onFinishRef = useRef(onFinish);
+  const onTickRef = useRef(onTick);
+  const speedRef = useRef(speed);
+  useEffect(() => {
+    followRef.current = follow;
+    onFinishRef.current = onFinish;
+    onTickRef.current = onTick;
+    speedRef.current = speed;
+  }, [follow, onFinish, onTick, speed]);
+  const myPicksKey = myPicks.join(",");
 
   const play = useCallback(() => {
     const cv = canvasRef.current;
@@ -114,7 +190,7 @@ export default function ReplayCanvas({ entries, distance, meet }: { entries: Rev
     const endT = Math.max(...paths.map((p) => p.pts[p.pts.length - 1][1]));
 
     const W = cv.clientWidth;
-    const H = Math.round(Math.min(440, Math.max(230, W * 0.5)));
+    const H = Math.round(Math.min(maxHeight, Math.max(230, W * 0.5)));
     const dpr = window.devicePixelRatio || 1;
     cv.width = W * dpr;
     cv.height = H * dpr;
@@ -201,49 +277,99 @@ export default function ReplayCanvas({ entries, distance, meet }: { entries: Rev
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const duration = Math.min(18000, Math.max(10000, endT * 130));
     const start = performance.now();
+    const mine = new Set(myPicksKey ? myPicksKey.split(",").map(Number) : []);
+    let prevLeader: number | null = null;
+    let swapUntil = 0;
+    let finished = false;
+    // 배속을 중간에 바꿔도 위치가 튀지 않게 경과 시간을 누적한다
+    let progress = 0;
+    let lastNow = start;
+    let lastTickAt = 0;
+    let lastOrderKey = "";
 
     const frame = (now: number) => {
-      const t = reduce ? endT : Math.min(endT, ((now - start) / duration) * endT);
+      progress += (now - lastNow) * speedRef.current;
+      lastNow = now;
+      const t = reduce ? endT : Math.min(endT, (progress / duration) * endT);
       ctx.clearRect(0, 0, W, H);
       drawTrack();
       const pos = paths.map((p, i) => ({ p, i, m: metersAt(p, t) }));
-      pos
-        .map(({ p, i, m }) => {
-          const s = sOf(m);
-          const [x, y, nx, ny] = oval.at(s);
-          const [xa] = oval.at(s + 2);
-          const off = laneOf(i);
-          return {
-            no: p.no,
-            x: x + nx * off,
-            y: y + ny * off,
-            m,
-            facingLeft: xa < x - 0.05,
-            running: m < p.pts[p.pts.length - 1][0] - 0.01,
-          };
-        })
-        // 화면 위쪽(멀리 있는) 말부터 그려서 아래쪽 말이 앞에 겹쳐 보이게
-        .sort((a, b) => a.y - b.y)
-        .forEach((h) =>
-          drawHorse(ctx, {
-            x: h.x,
-            y: h.y,
-            size: horseSize,
-            no: h.no,
-            phase: ((now - start) / STRIDE_MS) * Math.PI * 2 + h.no * 1.3,
-            running: h.running,
-            facingLeft: h.facingLeft,
-          }),
-        );
-      const ranked = [...pos].sort((a, b) => b.m - a.m);
+      const horses = pos.map(({ p, i, m }) => {
+        const s = sOf(m);
+        const [x, y, nx, ny] = oval.at(s);
+        const [xa] = oval.at(s + 2);
+        const off = laneOf(i);
+        const last = p.pts[p.pts.length - 1];
+        return {
+          no: p.no,
+          x: x + nx * off,
+          y: y + ny * off,
+          m,
+          // 결승을 통과한 말끼리는 거리가 같으므로 먼저 들어온 순서로 줄 세운다
+          finishT: last[1],
+          facingLeft: xa < x - 0.05,
+          running: m < last[0] - 0.01,
+        };
+      });
+      // 화면 위쪽(멀리 있는) 말부터 그려서 아래쪽 말이 앞에 겹쳐 보이게
+      [...horses].sort((a, b) => a.y - b.y).forEach((h) => {
+        if (mine.has(h.no)) {
+          // 내가 고른 말은 발밑에 와인색 고리
+          ctx.save();
+          ctx.strokeStyle = C.wine;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.ellipse(h.x, h.y + horseSize * 0.42, horseSize * 0.62, horseSize * 0.16, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+        drawHorse(ctx, {
+          x: h.x,
+          y: h.y,
+          size: horseSize,
+          no: h.no,
+          phase: ((now - start) / STRIDE_MS) * Math.PI * 2 + h.no * 1.3,
+          running: h.running,
+          facingLeft: h.facingLeft,
+        });
+      });
+
+      const ranked = [...horses].sort((a, b) => b.m - a.m || a.finishT - b.finishT);
+      const leader = ranked[0];
+      // 출발 직후 몇 m는 순위가 흔들려서 선두 교체로 치지 않는다
+      if (prevLeader !== null && leader.no !== prevLeader && leader.m > 50) swapUntil = now + SWAP_MS;
+      prevLeader = leader.no;
+
+      const target = followRef.current === "mine" ? horses.find((h) => mine.has(h.no)) : undefined;
+      if (target) {
+        const rank = ranked.findIndex((h) => h.no === target.no) + 1;
+        drawBubble(ctx, target.x, target.y, horseSize, `내 말 ${target.no}번 · ${rank}위`, C.wine, W);
+      } else if (t < endT) {
+        const swapping = now < swapUntil;
+        drawBubble(ctx, leader.x, leader.y, horseSize, swapping ? `선두 교체! ${leader.no}번` : `선두 ${leader.no}번`, swapping ? C.wine : C.ink, W);
+      } else {
+        drawBubble(ctx, leader.x, leader.y, horseSize, `우승 ${leader.no}번`, C.wine, W);
+      }
+
       setClock(t);
-      setOrder(ranked.slice(0, 5).map((o) => o.p.no));
-      setRemain(Math.max(0, Math.round(distance - ranked[0].m)));
+      setOrder(ranked.slice(0, 5).map((o) => o.no));
+      setRemain(Math.max(0, Math.round(distance - leader.m)));
       setDone(t >= endT);
-      if (t < endT) rafRef.current = requestAnimationFrame(frame);
+      const orderKey = ranked.map((h) => h.no).join(",");
+      if (onTickRef.current && (orderKey !== lastOrderKey || now - lastTickAt > 100 || t >= endT)) {
+        lastOrderKey = orderKey;
+        lastTickAt = now;
+        onTickRef.current({ t, endT, remain: Math.max(0, Math.round(distance - leader.m)), order: ranked.map((h) => h.no), done: t >= endT });
+      }
+      if (t >= endT && !finished) {
+        finished = true;
+        onFinishRef.current?.();
+      }
+      // 끝난 뒤에도 "선두 교체!" 표시가 남아 있으면 그 시간까지는 그린다
+      if (t < endT || now < swapUntil) rafRef.current = requestAnimationFrame(frame);
     };
     rafRef.current = requestAnimationFrame(frame);
-  }, [entries, distance, meet]);
+  }, [entries, distance, meet, myPicksKey, maxHeight]);
 
   useEffect(() => {
     play();
@@ -255,6 +381,10 @@ export default function ReplayCanvas({ entries, distance, meet }: { entries: Rev
     };
   }, [play]);
 
+  if (!chrome) {
+    return <canvas ref={canvasRef} className={styles.canvas} aria-label="타원형 트랙 경주 시뮬레이션" />;
+  }
+
   return (
     <div className={`panel ${styles.replay}`}>
       <div className={styles.replayBar}>
@@ -265,6 +395,12 @@ export default function ReplayCanvas({ entries, distance, meet }: { entries: Rev
           <button type="button" className="btn border small" onClick={play}>다시 재생</button>
         </span>
       </div>
+      {myPicks.length > 0 && (
+        <div className={styles.followToggle} role="group" aria-label="말풍선이 따라갈 말">
+          <button type="button" aria-pressed={follow === "leader"} onClick={() => setFollow("leader")}>선두 따라가기</button>
+          <button type="button" aria-pressed={follow === "mine"} onClick={() => setFollow("mine")}>내 말({myPicks.join("·")}번) 따라가기</button>
+        </div>
+      )}
       <canvas ref={canvasRef} className={styles.canvas} aria-label="타원형 트랙 경주 시뮬레이션" />
       <p className={styles.liveOrder} aria-live="off">
         현재 순위 {order.map((n, i) => <b key={n}>{i ? " · " : ""}{n}</b>)}

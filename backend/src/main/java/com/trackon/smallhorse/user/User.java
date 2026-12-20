@@ -13,6 +13,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.UpdateTimestamp;
 
 /**
@@ -20,7 +21,9 @@ import org.hibernate.annotations.UpdateTimestamp;
  * 참고: 예측 기록, 포인트 내역, 알림, 체크리스트, 랭킹은 별도 테이블로 분리 예정.
  */
 @Entity
+@DynamicUpdate
 @Table(
+        schema = "racing", // 경주 데이터와 같은 스키마 (db/init/01_schema.sql 에서 생성)
         name = "users", // "user" 는 PostgreSQL 예약어
         uniqueConstraints = {
                 @UniqueConstraint(name = "uk_users_provider_provider_id", columnNames = {"provider", "provider_id"}),
@@ -71,6 +74,10 @@ public class User {
     @Column(name = "point_balance", nullable = false)
     private long pointBalance = 0L;
 
+    /** 이용약관·개인정보 수집 동의 시각. null 이면 아직 추가 정보 입력(가입 완료)을 하지 않은 상태. */
+    @Column(name = "terms_agreed_at")
+    private Instant termsAgreedAt;
+
     @Column(name = "last_login_at")
     private Instant lastLoginAt;
 
@@ -113,6 +120,17 @@ public class User {
         this.nickname = nickname;
     }
 
+    /** 최초 로그인 후 추가 정보(닉네임 + 약관 동의) 입력을 마쳐 가입을 완료한다. */
+    public void completeSignup(String nickname) {
+        this.nickname = nickname;
+        this.termsAgreedAt = Instant.now();
+    }
+
+    /** 닉네임과 약관 동의가 모두 끝난 회원인지 */
+    public boolean isSignupCompleted() {
+        return nickname != null && termsAgreedAt != null;
+    }
+
     public Long getId() { return id; }
     public Provider getProvider() { return provider; }
     public String getProviderId() { return providerId; }
@@ -124,6 +142,7 @@ public class User {
     public Role getRole() { return role; }
     public UserStatus getStatus() { return status; }
     public long getPointBalance() { return pointBalance; }
+    public Instant getTermsAgreedAt() { return termsAgreedAt; }
     public Instant getLastLoginAt() { return lastLoginAt; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

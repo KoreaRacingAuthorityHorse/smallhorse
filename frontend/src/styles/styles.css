@@ -32,3 +32,11 @@ dialog{border:0;border-radius:5px;padding:0;max-width:520px;width:calc(100% - 28
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;transition:none!important;animation:none!important}.reveal{opacity:1!important;transform:none!important}}
 
 }
+
+/* Give the login hero copy enough horizontal room on desktop. */
+.auth-wrap.auth-login-wrap { grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); }
+.auth-wrap.auth-login-wrap .auth-art { padding-inline: clamp(2rem, 5vw, 5rem); }
+@media (max-width: 800px) { .auth-wrap.auth-login-wrap { grid-template-columns: 1fr; } }
+.auth-wrap.auth-login-wrap .auth-art > div:first-child { width: min(100%, 38rem); margin-inline: auto; }
+.auth-wrap.auth-login-wrap .auth-art-foot { width: min(100%, 38rem); margin-inline: auto; justify-content: flex-start; }
+.auth-wrap.auth-login-wrap .auth-art > div:first-child { margin-top: 0; }

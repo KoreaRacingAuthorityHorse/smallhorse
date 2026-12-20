@@ -18,7 +18,7 @@ export interface Draft {
 
 export const initialDraft: Draft = {
   skill: "general", mode: "individual", type: "WIN", question: "",
-  selected: [], groups: [[]], pattern: "1+2", stake: "1000",
+  selected: [], groups: [[]], pattern: "1+2", stake: "",
 };
 
 type BeginnerCount = 1 | 2 | 3;
@@ -70,14 +70,16 @@ function HorseChoices({ entries, selected, showHorseNames, onToggle }: {
   })}</div>;
 }
 
-export default function BetDraftEditor({ draft, entries, open, balance, showHorseNames, onChange, onAdd }: {
+export default function BetDraftEditor({ draft, entries, open, balance, isAuthenticated, showHorseNames, onChange, onAdd, onLoginRequired }: {
   draft: Draft;
   entries: RaceEntry[];
   open: boolean;
-  balance: number;
+  balance: number | null;
+  isAuthenticated: boolean;
   showHorseNames: boolean;
   onChange: (draft: Draft) => void;
   onAdd: (combinations: BetCombination[]) => void;
+  onLoginRequired: () => void;
 }) {
   const [combinationOpen, setCombinationOpen] = useState(false);
   const meta = getBetTypeMeta(draft.type);
@@ -229,9 +231,10 @@ export default function BetDraftEditor({ draft, entries, open, balance, showHors
     </section>
     {selections.length > 0 && error && <p role="status">{error}</p>}
     {!open && <p className="bet-muted">현재 구매할 수 없는 경주입니다.</p>}
-    <button className="bet-button" type="button" disabled={!open || mismatch || !!error}
+    {!isAuthenticated && <p className="bet-login-copy">로그인하면 계정 포인트로 구매할 수 있어요.</p>}
+    {isAuthenticated ? <button className="bet-button" type="button" disabled={!open || mismatch || !!error}
       onClick={() => onAdd(selections.map((picks) => ({ betType: draft.type, selections: picks, unitStake })))}>
       슬립에 추가 ({selections.length}조합)
-    </button>
+    </button> : <button className="bet-button bet-login-cta" type="button" onClick={onLoginRequired}><span aria-hidden="true">G</span> Google 계정으로 로그인</button>}
   </section>;
 }

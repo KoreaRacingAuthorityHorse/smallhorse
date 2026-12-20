@@ -15,6 +15,19 @@ export interface Race {
   image: string;
   entryCount: number;
   result?: number[];
+  /** 경마장 이름(영천처럼 trackCode에 없는 곳). 없으면 trackCode로 표시 */
+  venueName?: string;
+  /** 경주 조건·주로 상태. 지난 경주(블라인드)에서 채운다 */
+  conditions?: RaceConditions;
+}
+
+export interface RaceConditions {
+  weather: string | null;
+  track: string | null;
+  waterPct: number | null;
+  weightRule: string | null;
+  ageCond: string | null;
+  bigRace: boolean;
 }
 
 export interface RaceEntry {
@@ -23,12 +36,32 @@ export interface RaceEntry {
   horseName: string;
   jockeyName: string;
   scratched: boolean;
+  /** 고를 수 없는 사유 표시. 없으면 "출전취소" */
+  scratchLabel?: string;
   odds: number;
+  /** 아래는 상세 표(최근 5전·스타일·전적·부담중량)용. 없으면 "미제공"으로 보인다 */
+  recent?: string[];
+  style?: string;
+  starts?: number | null;
+  wins?: number | null;
+  carriedKg?: number | null;
+  favRank?: number | null;
+  placeOdds?: number | null;
+  rating?: number | null;
+  bodyWeight?: number | null;
+  bodyWeightDelta?: number | null;
+  sex?: string | null;
+  age?: number | null;
+  birthCountry?: string | null;
 }
 
 export interface Selection {
   horseNo: number;
   position?: number;
+  horseName?: string | null;
+  jockeyName?: string | null;
+  bodyWeightKg?: number | null;
+  bodyWeightDelta?: number | null;
 }
 
 export interface BetCombination {
@@ -56,6 +89,9 @@ export interface BetSlipLine extends BetCombination {
 }
 
 export interface PurchaseLine extends BetSlipLine {
+  ticketId?: string;
+  slotId?: number;
+  slotOrder?: number;
   raceId: string;
   raceKind: "upcoming" | "pastBlind";
   slipItemId: string;

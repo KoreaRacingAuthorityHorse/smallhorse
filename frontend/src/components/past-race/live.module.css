@@ -1,0 +1,61 @@
+/* 경주 중 화면(몰입형). 전체 화면을 덮어 헤더의 포인트(결과 힌트)도 가린다 */
+.overlay {
+  position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; gap: 14px;
+  padding: 22px clamp(16px, 3vw, 40px) 24px; box-sizing: border-box;
+  background: radial-gradient(ellipse at 50% 55%, #3a302c 0%, #1d1918 70%); color: #fffdfa;
+  font-family: var(--sans, 'DM Sans', 'Noto Sans KR', sans-serif);
+  /* ReplayCanvas가 읽는 트랙 색 */
+  --track: #d9c6a4; --infield: #6f8766; --infield-line: #637a5b; --rail: #fffdfa; --muted: #e6dcd2;
+}
+/* 캔버스 안 결승선 글자·내 말 고리는 어두운 배경에서도 보이게 밝은 와인색 */
+.canvasBox { --wine: #c9435f; }
+
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+.live { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: var(--wine, #71192b); font-size: 13px; font-weight: 800; letter-spacing: .08em; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: #f2b8c2; animation: pulse 1.2s ease-in-out infinite; }
+.info { font-size: 15px; color: #d8cfc6; }
+.remain { margin: 0 auto; display: flex; align-items: baseline; gap: 10px; }
+.remainLabel { font-size: 13px; color: #d8cfc6; }
+.remain b { font: 700 clamp(30px, 4vw, 44px) var(--serif, Georgia, serif); letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.clock { font-size: 15px; color: #d8cfc6; font-variant-numeric: tabular-nums; }
+.betState { padding: 8px 14px; border-radius: 12px; background: #ffffff14; border: 1px solid #ffffff26; font-size: 14px; }
+.betState.hit strong { color: #bfe0c8; }
+.betState.close strong { color: #f3d79b; }
+.betState.miss strong { color: #f2b8c2; }
+.speed { display: inline-flex; gap: 4px; }
+.speed button, .skip { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid #ffffff40; background: transparent; color: #fffdfa; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.speed button[aria-pressed="true"] { background: #fffdfa; color: #25201e; }
+.skip:hover, .speed button:hover { border-color: #fffdfa; }
+
+.progress { height: 6px; border-radius: 3px; background: #ffffff1f; overflow: hidden; }
+.progress div { height: 100%; background: var(--gold, #a78651); transition: width .1s linear; }
+
+.stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.canvasBox { width: 100%; max-width: 1280px; }
+.toast {
+  position: absolute; left: 50%; top: 30%; transform: translateX(-50%);
+  padding: 14px 26px; border-radius: 999px; background: var(--wine, #71192b); color: #fffdfa;
+  font-size: clamp(16px, 2.2vw, 22px); font-weight: 800; white-space: nowrap; box-shadow: 0 12px 40px #0008;
+  animation: toast .3s ease-out both;
+}
+
+.bottom { display: flex; align-items: center; gap: 16px; }
+.rankLabel { flex: none; font-size: 13px; color: #d8cfc6; }
+.ranks { list-style: none; margin: 0; padding: 10px 0 0; flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(48px, 1fr); gap: 8px; overflow-x: auto; }
+.ranks li { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0; border-radius: 12px; background: #ffffff0f; }
+.ranks li.mineCell { background: var(--wine, #71192b); box-shadow: 0 0 0 2px #f2b8c2; }
+.rankPos { font-size: 12px; font-weight: 700; color: #d8cfc6; }
+.mineCell .rankPos { color: #f2b8c2; }
+.saddle { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 7px; font-weight: 800; font-size: 15px; }
+.mineTag { position: absolute; top: -9px; padding: 1px 7px; border-radius: 999px; background: #f2b8c2; color: #4f1021; font-size: 10px; font-weight: 800; }
+
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+@keyframes toast { from { transform: translate(-50%, 8px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .dot, .toast { animation: none; } }
+@media (max-width: 720px) {
+  .overlay { gap: 10px; padding-top: 14px; }
+  .info, .speed { display: none; }
+  .remain { margin: 0 0 0 auto; }
+  .betState { order: 5; width: 100%; box-sizing: border-box; }
+  .skip { order: 6; width: 100%; }
+}

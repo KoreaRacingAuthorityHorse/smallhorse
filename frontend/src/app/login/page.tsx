@@ -3,10 +3,11 @@
 import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import AppHeader from "@/components/AppHeader";
+import { beginGoogleLogin } from "@/lib/google-login";
 
 export default function LoginPage() {
   const router = useRouter();
-  const [menuOpen, setMenuOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState("");
   const [toastVisible, setToastVisible] = useState(false);
   const toastTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -31,9 +32,9 @@ export default function LoginPage() {
   };
 
   const handleGoogleLogin = () => {
-    showToast(
-      "Google 인증은 아직 연결되지 않았습니다. 아래 데모 계정 버튼으로 대시보드 화면을 확인할 수 있습니다."
-    );
+    // Spring Security OAuth2 로그인 시작점. 성공하면 백엔드가 access_token 쿠키를 심고 프론트로 redirect 한다.
+    // 쿠키는 포트와 무관하게 호스트 단위라 localhost:8080 에서 받은 쿠키를 localhost:3000 도 사용한다.
+    beginGoogleLogin();
   };
 
   const handleDemoLogin = () => {
@@ -47,65 +48,10 @@ export default function LoginPage() {
 
   return (
     <div data-page="login" className="app-root">
-      {/* Top Notice */}
-      <div className="top-notice">
-        RACE DATA, YOUR INSIGHT &nbsp; · &nbsp;{" "}
-        <strong>DESIGN PROTOTYPE / SAMPLE DATA</strong>
-      </div>
-
-      {/* Header */}
-      <header className="header">
-        <div className="container header-inner">
-          <Link className="brand" href="/" aria-label="TRACK:ON 홈">
-            <span>
-              <span className="brand-main">
-                TRACK:<em>ON</em>
-              </span>
-              <small>RACE DATA × YOUR INSIGHT</small>
-            </span>
-          </Link>
-          <nav
-            className={`nav ${menuOpen ? "open" : ""}`}
-            id="mainNav"
-            aria-label="주요 메뉴"
-          >
-            <Link href="/#races" onClick={() => setMenuOpen(false)}>
-              경주정보
-            </Link>
-            <Link href="/#races" onClick={() => setMenuOpen(false)}>
-              모의베팅
-            </Link>
-            <Link href="/tutorial" onClick={() => setMenuOpen(false)}>
-              이용가이드
-            </Link>
-            <Link href="/#ranking" onClick={() => setMenuOpen(false)}>
-              랭킹
-            </Link>
-          </nav>
-          <div className="header-tools">
-            <Link className="header-login" href="/login">
-              Google 로그인
-            </Link>
-            <Link className="btn small" href="/login">
-              시작하기 <span aria-hidden="true">↗</span>
-            </Link>
-          </div>
-          <button
-            className="mobile-toggle"
-            id="menuToggle"
-            type="button"
-            aria-controls="mainNav"
-            aria-expanded={menuOpen}
-            aria-label={menuOpen ? "메뉴 닫기" : "메뉴 열기"}
-            onClick={() => setMenuOpen(!menuOpen)}
-          >
-            {menuOpen ? "✕" : "☰"}
-          </button>
-        </div>
-      </header>
+      <AppHeader />
 
       {/* Main Auth Section */}
-      <main className="auth-wrap">
+      <main className="auth-wrap auth-login-wrap">
         <section className="auth-art">
           <div>
             <div className="eyebrow">MEMBERS ONLY / TRACK:ON</div>
@@ -162,7 +108,7 @@ export default function LoginPage() {
             <div className="auth-info">
               <b style={{ color: "var(--wine)" }}>프로토타입 안내</b>
               <br />
-              Google 버튼은 실제 계정 로그인 기능이 아닙니다. 데모 계정은
+              Google 버튼은 백엔드 Google 로그인으로 연결됩니다. 데모 계정은
               브라우저에만 일부 체험 기록을 보관하며, 서버·금전·실제 포인트
               데이터와 연결되지 않습니다.
             </div>
